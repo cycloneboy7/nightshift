@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #0b1020;
+    color: #eef2ff;
+    font-family: var(--font-sans);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.night-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 20%, rgba(238, 242, 255, 0.85) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 28% 72%, rgba(167, 184, 255, 0.65) 50%, transparent 100%),
+    radial-gradient(2px 2px at 42% 14%, rgba(244, 201, 122, 0.75) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 56% 38%, rgba(238, 242, 255, 0.6) 50%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 70% 18%, rgba(203, 216, 255, 0.82) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 84% 30%, rgba(244, 201, 122, 0.65) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 90% 76%, rgba(238, 242, 255, 0.68) 50%, transparent 100%),
+    radial-gradient(1px 1px at 8% 58%, rgba(167, 184, 255, 0.55) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 64% 82%, rgba(203, 216, 255, 0.5) 50%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 36% 48%, rgba(238, 242, 255, 0.45) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 76% 62%, rgba(244, 201, 122, 0.48) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 18% 88%, rgba(203, 216, 255, 0.58) 50%, transparent 100%);
+  animation: nightTwinkle 6.5s ease-in-out infinite alternate;
+}
+
+@keyframes nightTwinkle {
+  0% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0.92;
+  }
+}
+
+.night-panel {
+  background-color: rgba(13, 20, 38, 0.86);
+  border: 1px solid rgba(173, 194, 255, 0.18);
+  box-shadow: 0 12px 32px rgba(4, 8, 22, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+.modal-scroll {
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pixel-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes chestReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chest-card-reveal {
+  animation: chestReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes chestShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.chest-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 240, 195, 0.2), transparent);
+  pointer-events: none;
+  animation: chestShimmer 3.1s ease-in-out infinite;
+}
+
+@keyframes overdrivePulse {
+  0%,
+  100% {
+    box-shadow: 0 24px 64px rgba(4, 8, 22, 0.78), 0 0 28px rgba(244, 201, 122, 0.3),
+      inset 0 0 24px rgba(167, 139, 250, 0.14);
+  }
+  50% {
+    box-shadow: 0 24px 64px rgba(4, 8, 22, 0.78), 0 0 46px rgba(196, 152, 255, 0.42),
+      inset 0 0 36px rgba(244, 201, 122, 0.18);
+  }
+}
+
+.chest-overdrive-frame {
+  animation: overdrivePulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .night-stars,
+  .motion-safe-anim,
+  .chest-card-reveal,
+  .chest-shimmer::after,
+  .chest-overdrive-frame {
+    animation: none !important;
+    transition: none !important;
+  }
+}
