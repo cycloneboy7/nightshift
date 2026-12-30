@@ -1,3 +1,4 @@
+
 import { MapId } from "./types";
 
 interface SeedLayoutParaks {
@@ -53,9 +54,137 @@ function valueNoise2D(x: number, y: number, seed: number): number {
     const v11 = hashFloat(xi + 1, yi + 1, seed);    
 
     const i1 = v00 + (v10 - v00) * xf;
-    const i2 = v00 + (v10 - v00) * xf;
+    const i2 = v01 + (v11 - v01) * xf;
 
     return i1 + (i2 - i1) * yf;
 }
+
 const STARTER_ARCHETYPES: MapArchetype[] = ['courtyard', 'river'];
-let cachedParmas: SeedLayoutParaks | null = null;
+let cachedParams: SeedLayoutParaks | null = null;
+
+function getSeedParamas(seed: number):SeedLayoutParaks {
+    if (cachedParams && cachedParams.seed === seed) return cachedParams;
+
+    const h0 = hash2D(17, 31, seed);
+    const h1 = hash2D(53, 89, seed + 4177);
+    const h2 = hash2D(101, 211, seed + 9323);
+    const h3 = hash2D(277, 313, seed + 14891);
+    const h4 = hash2D(401, 509, seed + 22111);
+
+    const archetype = STARTER_ARCHETYPES[h0 % STARTER_ARCHETYPES.length];
+    const angle = ((h1 % 3600) / 3600) * Math.PI * 2;
+    const riverSign = (h2 & 1) === 0 ? 1:-1;
+
+    cachedParams = {
+        seed,
+        archetype,
+        cosA: Math.cos(angle),
+        sinA: Math.sin(angle),
+        baseFreq: 0.09 + (((h1 >>> 12) % 1000) / 1000) * 0.095,
+        warpAmp: 1.6 + (((h2 >>> 4) % 1000) / 1000) * 2.8,
+        waterShift: (((h3 >>> 14) % 1000) / 1000 - 0.5) * 0.14,
+        grassShift: (((h3 >>> 3) % 1000) / 1000 - 0.5) * 0.14,
+        sandWidth: 0.09 + (((h3 >>> 13) % 1000) / 1000) * 0.09,
+        riverOffset: riverSign * (3.6 + ((h4 % 1000) / 1000) * 3.2),
+        riverWidth: 1.55 + (((h4 >>> 10) % 1000) / 1000) * 1.1,
+        riverWaveAmp: 2.2 + (((h4 >>> 20) % 1000) / 1000) * 3.0,
+        riverWaveFreq: 0.09 + (((h0 >>> 8) % 1000) / 1000) * 0.08,
+        bridgeSpacing: 8 + ((h0 >>> 16) % 4),
+        bridgePhase: (((h3 >>> 20) % 1000) / 1000) * 10,
+        offsetX: (((h3 % 1000) / 1000) - 0.5) * 240,
+        offsetY: (((h4 % 1000) / 1000) - 0.5) * 240,
+    };
+    return cachedParams;
+}
+
+function warpedFbm(rx: number, ry: number, p: SeedLayoutParaks): number {
+    const wx = valueNoise2D(rx * 0.08 + 11.4, ry * 0.08 - 7.1, p.seed + 17389) - 0.5;
+    const wy = valueNoise2D(rx * 0.08 + 19.2, ry * 0.08 - 13.7, p.seed + 29101) - 0.5;
+    const sx = rx + wx * p.warpAmp + p.offsetX;
+    const sy = ry + wy * p.warpAmp + p.offsetY;
+
+    const f = p.baseFreq;
+    const n1 = valueNoise2D(sx * f, sy * f, p.seed)
+    const n2 = valueNoise2D(sx * (f * 2.15), sy * (f * 2.15), p.seed + 7919);
+    const n3 = valueNoise2D(sx * (f * 4.2), sy * (f * 4.2), p.seed + 19421);
+
+    return n1 * 0.56 + n2 * 0.29 + n3 * 0.15;
+}
+
+const BIOME_CACHE_LIMIT = 8192;
+let biomeCacheSeed:number | null = null;
+const biomeCache = new Map<number, TerrainBiome>();
+
+function biomeCacheKey(cx:number, cy: number): number {
+    return (cx + 32768) * 65536 + (cy + 32768);
+}
+
+export function sampleBiome(cx:number, cy: number, seed:number):TerrainBiome {
+    if(biomeCacheSeed !== seed) {
+        biomeCacheSeed = seed,
+        biomeCache.clear()
+    }
+    const key = biomeCacheKey(cx, cy);
+    const cached = biomeCache.get(key);
+    if(cached !== undefined) return cached;
+
+    const worldX = (cx + 0.5) * CELL_SIZE;
+    const worldY = (cy + 0.5) * CELL_SIZE;
+    const distSq = worldX * worldX + worldY * worldY;
+
+    if (distSq < 96 * 96) {
+        if(biomeCache.size >= BIOME_CACHE_LIMIT) biomeCache.clear();
+        biomeCache.set(key, 'plaza');
+        
+        return 'plaza'
+    }
+
+    const distfromOrigin = Math.sqrt(distSq);
+    const p = getSeedParamas(seed);
+    const rx = cx * p.cosA - cy * p.sinA;
+    const ry = cx * p.sinA + cy * p.cosA;
+
+    const elev = warpedFbm(rx, ry, p);
+    const moisture = valueNoise2D(
+        (rx + p.offsetY * 0.5) * 0.11 + 31.7,
+        (ry + p.offsetY * 0.5) * 0.11 + 15.9,
+        seed + 31337
+    );
+
+    let result: TerrainBiome;
+
+    if(p.archetype === 'river') {
+        const curve = Math.sin(rx * p.riverWaveFreq + p.bridgePhase) * p.riverWaveAmp + (valueNoise2D(rx * 0.09, ry * 0.09, seed + 6623) - 0.5) * 1.9;
+
+        const riverDist = Math.abs(ry - (p.riverOffset + curve));
+
+        const bridgeMod = Math.abs(
+            (((rx + p.bridgePhase * 3) % p.bridgeSpacing) + p.bridgeSpacing) % p.bridgeSpacing - p.bridgeSpacing * 0.5
+        );
+
+        const onBridge = bridgeMod < 1.25 && riverDist < p.riverWidth + 1.4;
+
+        if(onBridge) result = 'plaza';
+        else if (riverDist < p.riverWidth && distfromOrigin > 135) result = 'water';
+        else if (riverDist < p.riverWidth + 1.25) result = 'sand';
+        else if (elev > 0.55 + p.grassShift || moisture > 0.6) result = 'grass';
+        else result = elev < 0.36 ? 'sand' : 'plaza';
+    } else {
+        const originBlend = distfromOrigin < 160 ? (160 - distfromOrigin) / 64 : 0;
+        const adjElev = elev * (1 - originBlend * 0.45) + 0.52 * (originBlend * 0.45);
+        const waterCut = 0.35 + p.waterShift;
+        const sandCut = waterCut + p.sandWidth;
+        const grassCut = 0.58 + p.grassShift;
+
+        result = adjElev < waterCut && distfromOrigin > 140 ? 'water': adjElev < sandCut? 'sand':
+            adjElev > grassCut || (adjElev > grassCut - 0.08 && moisture > 0.58)? 'grass':'plaza';
+    }
+
+    if(biomeCache.size >= BIOME_CACHE_LIMIT) biomeCache.clear();
+    biomeCache.set(key, result);
+    return result;
+}
+
+export function sampleBiomeAtWorld(wx: number, wy: number, seed: number): TerrainBiome {
+    return sampleBiome(Math.floor(wx / CELL_SIZE), Math.floor(wy / CELL_SIZE), seed)
+}

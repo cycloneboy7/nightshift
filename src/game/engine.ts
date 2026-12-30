@@ -1,5 +1,6 @@
 
 import { ARENA_THEMES, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
+import { CELL_SIZE, sampleBiome } from "./terrain";
 
 
 export class ArenaEndlessEngine {
@@ -13,6 +14,7 @@ export class ArenaEndlessEngine {
     private camX = -VIEW_WIDTH / 2;
     private camY = -VIEW_HEIGHT / 2;
     private worldTime = 0;
+    private terrainSeed = 12345;
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -74,8 +76,8 @@ export class ArenaEndlessEngine {
     private update(dt: number) {
         this.worldTime += dt
 
-        const targetX = Math.cos(this.worldTime * 0.8) * 120;
-        const targetY = Math.sin(this.worldTime * 0.8) * 70
+        const targetX = Math.cos(this.worldTime * 0.35) * 480;
+        const targetY = Math.sin(this.worldTime * 0.35) * 320;
 
         this.camX += (targetX - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
         this.camY += (targetY - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
@@ -100,11 +102,32 @@ export class ArenaEndlessEngine {
         // fill viewport with arena color
         ctx.fillStyle = ARENA_THEMES[0].tileA;
         ctx.fillRect(0,0, this.viewWidth, this.viewHeight);
-        // screen coordinates
+
+
+        const startCx = Math.floor(this.camX / CELL_SIZE);
+        const endCx = Math.floor((this.camX + this.viewWidth) / CELL_SIZE)
+
+        const startCy = Math.floor(this.camY / CELL_SIZE);
+        const endCy = Math.floor((this.camY + this.viewHeight) / CELL_SIZE)
+
+        for(let cy = startCy; cy <= endCy; cy++) {
+            const sy = Math.round(cy * CELL_SIZE - this.camY);
+            for(let cx = startCx; cx <= endCx; cx++) {
+                const sx = Math.round(cx * CELL_SIZE - this.camX);
+                const biome = sampleBiome(cx, cy, this.terrainSeed);
+
+                ctx.fillStyle =
+                    biome === 'water' ? '#4A9BA8'
+                    : biome === 'sand' ? '#DFC191'
+                    : biome === 'grass' ? '#8DB366'
+                    : ARENA_THEMES[0].tileA;
+
+                ctx.fillRect(sx, sy, CELL_SIZE + 0.5, CELL_SIZE + 0.5);
+            }
+        }
+
         const sx = 0 - this.camX;
         const sy = 0 - this.camY;
-
-        // plusing test / crosshair 
         const pluse = 14 + Math.sin(this.worldTime * 4) * 3;
         ctx.strokeStyle = ARENA_THEMES[0].banner;
         ctx.lineWidth = 2;
@@ -113,5 +136,6 @@ export class ArenaEndlessEngine {
         ctx.stroke();
 
         ctx.restore();
+ 
     }
 }
