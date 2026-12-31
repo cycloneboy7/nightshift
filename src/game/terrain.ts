@@ -188,3 +188,80 @@ export function sampleBiome(cx:number, cy: number, seed:number):TerrainBiome {
 export function sampleBiomeAtWorld(wx: number, wy: number, seed: number): TerrainBiome {
     return sampleBiome(Math.floor(wx / CELL_SIZE), Math.floor(wy / CELL_SIZE), seed)
 }
+
+const BIOME_ELEVATION: Record<TerrainBiome, number> = {
+    water: 0,
+    sand: 1,
+    plaza: 2,
+    grass: 3
+};
+
+function drawElevtionEdges(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    biome: TerrainBiome,
+    nTop: TerrainBiome,
+    nBottom: TerrainBiome,
+    nLeft: TerrainBiome,
+    nRight: TerrainBiome
+) {
+    const el = BIOME_ELEVATION[biome];
+    const elTop = BIOME_ELEVATION[nTop];
+    const elBottom = BIOME_ELEVATION[nBottom]
+    const elLeft = BIOME_ELEVATION[nLeft];
+    const elRight = BIOME_ELEVATION[nRight];
+
+    if (el > elBottom) {
+        if (biome === 'grass') {
+            ctx.fillStyle = '#6A533D';
+            ctx.fillRect(sx, sy + CELL_SIZE - 5, CELL_SIZE + 0.6, 5);
+            ctx.fillStyle = '#96B56E'
+            ctx.fillRect(sx, sy + CELL_SIZE - 7, CELL_SIZE + 0.6, 2.5);
+        } else if(biome == 'plaza') {
+            ctx.fillStyle = '#9E7E5C';
+            ctx.fillRect(sx, sy + CELL_SIZE - 4, CELL_SIZE + 0.6, 4);
+            ctx.fillStyle = 'rgba(255,245,220,0.28)';
+            ctx.fillRect(sx, sy + CELL_SIZE - 5.5, CELL_SIZE + 0.6, 1.5);
+        } else if(biome === 'sand') {
+            ctx.fillStyle = '#9F7946';
+            ctx.fillRect(sx, sy + CELL_SIZE - 3, CELL_SIZE + 0.6, 3);
+        }
+    }
+
+    if(el > elTop) {
+        ctx.fillStyle = biome === 'grass'?'rbga(218,242, 170, 0.42)':'rgba(255, 245, 220, 0.34';
+        ctx.fillRect(sx, sy, CELL_SIZE + 0.6, 2.5);
+    }
+
+    if(el > elLeft) {
+        ctx.fillStyle = 'rgba(92, 62, 38, 0.24)';
+        ctx.fillRect(sx, sy, 2.5, CELL_SIZE + 0.6)
+    }
+
+    if(el > elRight) {
+        ctx.fillStyle = 'rgba(92, 62, 38, 0.28)';
+        ctx.fillRect(sx + CELL_SIZE - 2.5, sy, 2.5, CELL_SIZE + 0.6);
+    }
+
+    // shadoww
+    if(elTop > el) {
+        ctx.fillStyle = biome === 'water'? 'rgba(12, 32, 38, 0.34)':'rgba(22,14,10,0.24)';
+        ctx.fillRect(sx, sy + 6, CELL_SIZE + 0.6, 1.5);
+
+        if(biome === 'water') {
+            ctx.fillStyle = 'rgba(225, 250, 255, 0.28)';
+            ctx.fillRect(sx, sy + 6, CELL_SIZE + 0.6, 1.5);
+        }
+    }
+
+    if(elLeft > el) {
+        ctx.fillStyle = 'rgba(20, 14, 10, 0.16)';
+        ctx.fillRect(sx, sy, 4, CELL_SIZE + 0.6);
+    }
+
+    if(elRight > el) {
+        ctx.fillStyle = 'rgba(20, 14, 10, 0.14)';
+        ctx.fillRect(sx + CELL_SIZE - 3.5, sy, 3.5, CELL_SIZE + 0.6)
+    }
+}
