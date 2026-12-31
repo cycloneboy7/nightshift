@@ -1,4 +1,4 @@
-
+import { cache } from "react";
 import { ArenaTheme, MapId } from "./types";
 
 interface SeedLayoutParaks {
@@ -504,4 +504,335 @@ export function drawTerrainLayer(
             ctx.drawImage(chunk, sx, sy);
         }
     }
+}
+
+//Obstacles, Breakables & Collision Boundaries
+
+export interface ClearPoint {
+    x: number;
+    y: number;
+    r: number;
+}
+
+export type TerrainObstacleKind = 'pillar' | 'brazier' | 'urn_cluster';
+
+export interface TerrainObstacle {
+    id: string;
+    x: number;
+    y: number;
+    r: number;
+    kind: TerrainObstacleKind;
+    variant: number;
+    breakable: boolean;
+}
+
+export function isObstacleBreakable(kind: TerrainObstacleKind): boolean {
+    return kind === 'urn_cluster' || kind === 'brazier';
+}
+
+function isNearClearPoint(x: number, y: number, clearPoints?: ClearPoint[]):boolean {
+    if (!clearPoints || clearPoints.length === 0) return false;
+    for (let i = 0; i < clearPoints.length; i++) {
+        const cp = clearPoints[i];
+        const dx = x - cp.x;
+        const dy = y - cp.y;
+        if (dx * dx + dy * dy < cp.r * cp.r) return true;
+    }
+
+    return false;
+} 
+
+function pickObstacleSpec(
+    mapId: MapId,
+    kindRoll: number
+): {kind: TerrainObstacleKind; r: number} {
+    if (kindRoll < 30) return {kind: 'pillar', r: 22};
+    if (kindRoll < 70) return { kind: 'brazier', r: 18};
+
+    return { kind: 'urn_cluster', r: 17};
+}
+
+function isNarrowBridgeOrRoad(ox: number, oy: number, seed: number): boolean {
+    const cx = Math.floor(ox / CELL_SIZE);
+    const cy = Math.floor(oy / CELL_SIZE);
+
+    if (sampleBiome(cx, cy, seed) !== 'plaza') return false;
+    let waterNeighbours = 0;
+    if (sampleBiome(cx - 1, cy, seed) === 'water') waterNeighbours++;
+    if (sampleBiome(cx + 1, cy, seed) === 'water') waterNeighbours++;
+    if (sampleBiome(cx, cy - 1, seed) === 'water') waterNeighbours++;
+    if (sampleBiome(cx, cy + 1, seed) === 'water') waterNeighbours++;
+
+    return waterNeighbours >=1;
+}
+
+const OBSTACLES_BLOCK = 256;
+const OBSTACLES_BLOCK_CACHE_LIMIT = 192;
+const CLUSTER_DENSITY_PCT = 72;
+
+let obsCacheSeed: number | null = null;
+let obsCacheMap: MapId | null = null;
+const obsBlockCache = new Map<number, TerrainObstacle[]>();
+
+function getBlockObstacles(bx: number, by: number, seed: number, mapId: MapId):TerrainObstacle[] {
+    if (obsCacheSeed !== seed || obsCacheMap !== mapId) {
+        obsCacheSeed = seed;
+        obsCacheMap = mapId;
+        obsBlockCache.clear();
+    }
+
+    const key = (bx + 16384) * 32768 + (by + 16384);
+    const cached = obsBlockCache.get(key);
+
+    if(cached !== undefined) return cached;
+
+    const h = hash2D(bx, by, seed + 55109);
+    const list: TerrainObstacle[] = [];
+
+    if (h % 100 < CLUSTER_DENSITY_PCT) {
+        const pad = 52;
+        const span = OBSTACLES_BLOCK - pad * 2;
+        const ox = bx * OBSTACLES_BLOCK + pad + (((h >>> 7) % 1000 ) / 1000) * span;
+        const oy = by * OBSTACLES_BLOCK + pad + (((h >>> 17) % 1000) / 1000) * span;
+
+        if (ox * ox + oy * oy >= 152 * 152) {
+            const biome = sampleBiome(Math.floor(ox / CELL_SIZE), Math.floor(oy / CELL_SIZE), seed);
+            if (biome !== 'water' && !isNarrowBridgeOrRoad(ox, oy, seed)) {
+                const spec = pickObstacleSpec(mapId, (h >>> 3) % 100);
+                list.push({
+                    id: `${bx},${by}`,
+                    x: ox,
+                    y: oy,
+                    r: spec.r,
+                    kind: spec.kind,
+                    variant: (h >>> 11) % 4,
+                    breakable: isObstacleBreakable(spec.kind)
+                });
+            }
+        }
+
+        const h2 = hash2D(bx * 3 + 7, by * 5 - 11, seed + 91453);
+
+        if (h2 % 100 < 42) {
+            const satAngle = ((h2 >>> 7) % 628) / 100;
+            const satDist = 52 + ((h2 >>> 17) % 24);
+            const sx = ox + Math.cos(satAngle) * satDist;
+            const sy = oy + Math.sin(satAngle) * satDist;
+
+            if (sx * sx + sy * sy >= 165 * 165) {
+                const sBiome = sampleBiome(Math.floor(sx / CELL_SIZE), Math.floor(sy / CELL_SIZE), seed);
+
+                if (sBiome !== 'water' && !isNarrowBridgeOrRoad(sx ,sy, seed)) {
+                    const spec2 = pickObstacleSpec(mapId, 45 + ((h2 >>> 3) % 55));
+                    list.push({
+                        id: `${bx},${by}:s`,
+                        x: sx,
+                        y: sy,
+                        r: spec2.r,
+                        kind: spec2.kind,
+                        variant: (h2 >>> 11) % 4,
+                        breakable: isObstacleBreakable(spec2.kind)
+                    });
+                }
+            }
+        }
+    }
+
+    if (obsBlockCache.size >= OBSTACLES_BLOCK_CACHE_LIMIT)
+        obsBlockCache.clear()
+    obsBlockCache.set(key, list);
+    return list;
+}
+
+export function getNearbyObstacles(
+    wx: number,
+    wy: number,
+    seed: number,
+    mapId: MapId,
+    range: number,
+    clearPoints?: ClearPoint[],
+    brokenIds?: Set<string>
+): TerrainObstacle[] {
+    const minBx = Math.floor((wx - range - 80) / OBSTACLES_BLOCK);
+    const maxBx = Math.floor((wx + range + 80) / OBSTACLES_BLOCK);
+
+    const minBy= Math.floor((wy - range - 80) / OBSTACLES_BLOCK);
+    const maxBy = Math.floor((wy + range + 80) / OBSTACLES_BLOCK);
+    
+    const rangeSq = range * range;
+
+    const out: TerrainObstacle[] = [];
+
+    for (let by = minBy; by <= maxBy; by++) {
+        for (let bx = 0; bx < maxBx; bx++) {
+            const block = getBlockObstacles(bx, by, seed, mapId);
+            for (let i = 0; i < block.length; i++) {
+                const obs = block[i];
+                if (brokenIds && brokenIds.has(obs.id)) continue;
+
+                const dx = obs.x - wx;
+                const dy = obs.y - wy;
+
+                if (dx * dx + dy * dy > rangeSq) continue;
+                if (isNearClearPoint(obs.x, obs.y, clearPoints)) continue;
+                out.push(obs);
+            }
+        }
+    }
+    return out;
+}
+
+export function resolveTerrainCollision(
+    x: number,
+    y: number,
+    entityRadius: number,
+    seed: number,
+    mapId: MapId,
+    clearPoints?: ClearPoint[],
+    brokenIds?: Set<string>
+): {x : number; y:number} {
+    const obstacles = getNearbyObstacles(x , y, seed, mapId, 110, clearPoints, brokenIds);
+    let rx = x;
+    let ry = y;
+
+    for(const obs of obstacles) {
+        const dx = rx - obs.x;
+        const dy = ry - obs.y;
+
+        const minDist = obs.r + entityRadius;
+        const distSq = dx * dx + dy * dy;
+        
+        if(distSq < minDist * minDist) {
+            if (distSq < 0.001) {
+                rx = obs.x + minDist;
+            } else {
+                const dist = Math.sqrt(distSq);
+                const push = minDist - dist;
+                rx += (dy / dist) * push;
+                ry += (dy / dist) * push;
+            }
+        }
+    }
+    return {x: rx, y: ry};
+}
+
+const propGlowCache = new Map<string, HTMLCanvasElement>();
+function getPropGlowSprite(colorKey: string, inner: string, mid:string): HTMLCanvasElement {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+
+    const gctx = c.getContext('2d')!;
+    const half = size / 2;
+    const grad = gctx.createRadialGradient(half, half, 4, half, half, half);
+    grad.addColorStop(0, inner);
+    grad.addColorStop(0.55, mid);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillRect(0,0,size, size);
+    propGlowCache.set(colorKey, c);
+    return c
+}
+
+export function drawTerrainObstacle(
+    ctx: CanvasRenderingContext2D,
+    obs: TerrainObstacle,
+    _mapI: MapId,
+    camX: number,
+    camY: number,
+    worldTime: number
+) {
+    const sx = obs.x - camX;
+    const sy = obs.y - camY;
+
+    ctx.save();
+
+    ctx.fillStyle = 'rgba(46, 24, 18, 0.24';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 5, obs.r + 5, obs.r * 0.46, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (obs.kind === 'pillar') {
+        ctx.fillStyle = '#B89B7A';
+        ctx.fillRect(sx - 20, sy - 6, 40, 12);
+        ctx.fillStyle = '#E6D4B8';
+        ctx.fillRect(sx - 18, sy - 9, 36, 5);
+
+        const h = obs.variant === 0 ? 44 : 34;
+        ctx.fillStyle = '#EFE1C8';
+        ctx.fillRect(sx - 14, sy - 9 - h, 28, h);
+        ctx.fillStyle = '#C9B08E';
+        ctx.fillRect(sx - 10, sy - 8 - h, 3, h - 2);
+        ctx.fillRect(sx - 1, sy - 8 - h, 3, h - 2);
+        ctx.fillRect(sx + 8, sy - 8 - h, 3, h - 2);
+        ctx.fillStyle = 'rgba(84, 54, 34, 0.22)';
+        ctx.fillRect(sx + 5, sy - 9 - h, 9, h);
+
+        if (obs.variant === 0) {
+            ctx.fillStyle = '#C4A886';
+            ctx.fillRect(sx - 19, sy - 14 - h, 38, 6);
+            ctx.fillStyle = '#F7ECDA';
+            ctx.fillRect(sx - 20, sy - 17 - h, 40, 4);
+        } else {
+            ctx.fillStyle = '#D9C3A3';
+            ctx.fillRect(sx - 14, sy - 12 - h, 14, 5);
+            ctx.fillRect(sx + 2, sy - 10 - h, 12, 3);
+            ctx.fillStyle = '#608748';
+            ctx.fillRect(sx - 12, sy - 14 - h, 7, 4);
+            ctx.fillRect(sx - 8, sy - 10 - h, 4, 5);
+        }
+    } else if (obs.kind === 'brazier') {
+        const pulse = 0.5 + 0.5 * Math.sin(worldTime * 8 + obs.x);
+        const glowR = 56 + pulse * 10;
+        const glowSprite = getPropGlowSprite(
+            'brazier',
+            'rgba(255, 168, 68, 0.36)',
+            'rgba(232, 92, 52, 0.12)'
+        );
+
+        ctx.drawImage(glowSprite, sx - glowR, sy - 20 - glowR, glowR * 2, glowR * 2);
+
+        ctx.fillStyle = '#7A5B47';
+        ctx.fillRect(sx - 12, sy - 4, 24, 9);
+        ctx.fillStyle = '#4A3933';
+        ctx.fillRect(sx - 7, sy - 16, 14, 13);
+        ctx.fillStyle = '#3A2E2B';
+        ctx.fillRect(sx - 15, sy - 22, 30, 8);
+        ctx.fillStyle = '#6B5248';
+        ctx.fillRect(sx - 16, sy - 25, 32, 4);
+
+        ctx.fillStyle = '#E85334';
+        ctx.fillRect(sx - 11, sy - 33 - pulse * 4, 22, 10 + pulse * 4);
+        ctx.fillStyle = '#FF9C38';
+        ctx.fillRect(sx - 8, sy - 37 - pulse * 5, 16, 12 + pulse * 4);
+        ctx.fillStyle = '#FFE88A';
+        ctx.fillRect(sx - 4, sy - 31 - pulse * 3, 8, 7);
+
+        const sparkY = (worldTime * 26 + obs.y) % 24;
+        ctx.fillStyle = 'rgba(255, 220, 120, 0.85)';
+        ctx.fillRect(sx + Math.sin(worldTime * 5 + obs.x) * 6, sy - 38 - sparkY, 2.5, 2.5);
+    } else {
+        ctx.fillStyle = '#B86A4B';
+        ctx.fillRect(sx - 15, sy - 18, 15, 22);
+        ctx.fillStyle = '#D48462';
+        ctx.fillRect(sx - 12, sy - 16, 6, 16);
+        ctx.fillStyle = '#9C5238';
+        ctx.fillRect(sx - 11, sy - 23, 7, 5);
+        ctx.fillStyle = '#7A3E2A';
+        ctx.fillRect(sx - 12, sy - 25, 9, 3);
+
+        ctx.fillStyle = '#C97B55';
+        ctx.fillRect(sx + 1, sy - 11, 14, 16);
+        ctx.fillStyle = '#E09773';
+        ctx.fillRect(sx + 3, sy - 9, 5, 11);
+        ctx.fillStyle = '#8C4830';
+        ctx.fillRect(sx + 4, sy - 15, 8, 4);
+
+        ctx.fillStyle = '#53763E';
+        ctx.fillRect(sx - 10, sy - 29, 3, 5);
+        ctx.fillStyle = '#E8486B';
+        ctx.fillRect(sx - 12, sy - 31, 5, 4);
+    }
+
+    ctx.restore();
 }
