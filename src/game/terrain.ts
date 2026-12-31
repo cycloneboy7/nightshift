@@ -1,5 +1,5 @@
 
-import { MapId } from "./types";
+import { ArenaTheme, MapId } from "./types";
 
 interface SeedLayoutParaks {
     seed: number;
@@ -230,7 +230,7 @@ function drawElevtionEdges(
     }
 
     if(el > elTop) {
-        ctx.fillStyle = biome === 'grass'?'rbga(218,242, 170, 0.42)':'rgba(255, 245, 220, 0.34';
+        ctx.fillStyle = biome === 'grass'?'rbga(218,242, 170, 0.42)':'rgba(255, 245, 220, 0.34)';
         ctx.fillRect(sx, sy, CELL_SIZE + 0.6, 2.5);
     }
 
@@ -247,7 +247,7 @@ function drawElevtionEdges(
     // shadoww
     if(elTop > el) {
         ctx.fillStyle = biome === 'water'? 'rgba(12, 32, 38, 0.34)':'rgba(22,14,10,0.24)';
-        ctx.fillRect(sx, sy + 6, CELL_SIZE + 0.6, 1.5);
+        ctx.fillRect(sx, sy + 6, CELL_SIZE + 0.6, 6);
 
         if(biome === 'water') {
             ctx.fillStyle = 'rgba(225, 250, 255, 0.28)';
@@ -263,5 +263,110 @@ function drawElevtionEdges(
     if(elRight > el) {
         ctx.fillStyle = 'rgba(20, 14, 10, 0.14)';
         ctx.fillRect(sx + CELL_SIZE - 3.5, sy, 3.5, CELL_SIZE + 0.6)
+    }
+}
+
+function drawPlazaCell(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    cx: number,
+    cy: number,
+    theme: ArenaTheme,
+    seed: number
+) {
+    const isAlt = ((cx + cy) & 1) === 0;
+    ctx.fillStyle = isAlt ? theme.tileA:theme.tileB;
+    ctx.fillRect(sx, sy, CELL_SIZE + 0.6, CELL_SIZE + 0.6);
+
+    ctx.strokeStyle = theme.grout;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx + 0.5, sy + 0.5, CELL_SIZE - 1, CELL_SIZE - 1);
+
+    const h = hash2D(cx, cy, seed + 1237)
+    const subVar = h % 100;
+
+    if(subVar < 10){
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.arc(sx + CELL_SIZE / 2, sy + CELL_SIZE / 2, 15, 0, Math.PI * 2);
+        ctx.fill();
+    } else if(subVar < 24) {
+        ctx.strokeStyle = 'rgba(92, 56, 38, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx + 10, sy + 12 + (h % 8));
+        ctx.lineTo(sx + 25, sy + 26);
+        ctx.lineTo(sx + 36, sy + 22);
+        ctx.stroke();
+    } else if(subVar < 42) {
+        const px = sx + 10 + (h % 24);
+        const py = sy + 10 + ((h >>> 5) % 24);
+        ctx.fillStyle = 'rgba(232, 82, 114, 0.38)';
+        ctx.fillRect(px, py, 3, 2);
+        ctx.fillStyle = 'rgba(248, 178, 198, 0.42)';
+        ctx.fillRect(px + 9, py + 6, 2.5, 2.5);
+    }
+}
+
+function drawSandCell(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    cx: number,
+    cy: number,
+    seed: number
+) {
+    const h = hash2D(cx, cy, seed + 2287)
+    const sub = h % 100;
+
+    ctx.fillStyle = ((cx + cy) & 1) === 0? '#D4AC72':'#CBA065';
+    ctx.fillRect(sx, sy, CELL_SIZE + 0.6, CELL_SIZE + 0.6);
+
+    //wind riple
+    const ry = sy + 14 + (h % 8);
+    ctx.strokeStyle = 'rbga(255, 236, 194, 0.34)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx + 6, ry);
+    ctx.quadraticCurveTo(sx + 24, ry - 4, sx + 42, ry + 1);
+    ctx.stroke();
+
+    if(sub < 48) {
+        ctx.fillStyle = '#A87C48';
+        ctx.fillRect(sx + 10 + (h % 28), sy + 10 + ((h>>>4) % 28), 3, 2);
+        ctx.fillStyle = '#EBD2A4';
+        ctx.fillRect(sx + 12 + ((h >>> 4) % 26), sy + 28 - ((h >>> 8) % 16), 2, 2)
+    }
+}
+
+function drawGrassCell(
+    ctx:CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    cx: number,
+    cy: number,
+    seed: number
+) {
+    const h = hash2D(cx, cy, seed + 4099);
+    const sub = h % 100;
+
+    ctx.fillStyle = ((cx + cy) & 1) === 0? '#7E9E5E': '#739354'
+    ctx.fillRect(sx, sy, CELL_SIZE + 0.6, CELL_SIZE + 0.6);
+
+    const gx = sx + 9 + (h % 24);
+    const gy = sy + 14 + ((h >>> 5) % 22);
+    ctx.fillStyle = '#53723B';
+    ctx.fillRect(gx, gy - 6, 2, 6);
+    ctx.fillRect(gx + 3, gy - 4, 2, 5);
+    ctx.fillRect(gx - 3, gy - 3, 2, 4)
+
+    if(sub < 36) {
+        const fx = sx + 22 + ((h >>> 7) % 16);
+        const fy = sy + 12 + ((h >>> 9) % 22);
+        ctx.fillStyle = '#4A6934';
+        ctx.fillRect(fx, fy + 2, 2, 3);
+        ctx.fillStyle = sub < 12? '#F25C7A': sub < 24? '#FFF301': '#F6C65B';
+        ctx.fillRect(fx - 1, fy, 4, 3);
     }
 }
