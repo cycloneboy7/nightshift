@@ -664,7 +664,7 @@ export function getNearbyObstacles(
     const out: TerrainObstacle[] = [];
 
     for (let by = minBy; by <= maxBy; by++) {
-        for (let bx = 0; bx < maxBx; bx++) {
+        for (let bx = minBx; bx <= maxBx; bx++) {
             const block = getBlockObstacles(bx, by, seed, mapId);
             for (let i = 0; i < block.length; i++) {
                 const obs = block[i];
@@ -708,7 +708,7 @@ export function resolveTerrainCollision(
             } else {
                 const dist = Math.sqrt(distSq);
                 const push = minDist - dist;
-                rx += (dy / dist) * push;
+                rx += (dx / dist) * push;
                 ry += (dy / dist) * push;
             }
         }
@@ -718,6 +718,8 @@ export function resolveTerrainCollision(
 
 const propGlowCache = new Map<string, HTMLCanvasElement>();
 function getPropGlowSprite(colorKey: string, inner: string, mid:string): HTMLCanvasElement {
+    const existing = propGlowCache.get(colorKey);
+    if (existing) return existing;
     const size = 128;
     const c = document.createElement('canvas');
     c.width = size;
@@ -729,6 +731,7 @@ function getPropGlowSprite(colorKey: string, inner: string, mid:string): HTMLCan
     grad.addColorStop(0, inner);
     grad.addColorStop(0.55, mid);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = grad;
     gctx.fillRect(0,0,size, size);
     propGlowCache.set(colorKey, c);
     return c
@@ -747,7 +750,7 @@ export function drawTerrainObstacle(
 
     ctx.save();
 
-    ctx.fillStyle = 'rgba(46, 24, 18, 0.24';
+    ctx.fillStyle = 'rgba(46, 24, 18, 0.24)';
     ctx.beginPath();
     ctx.ellipse(sx, sy + 5, obs.r + 5, obs.r * 0.46, 0, 0, Math.PI * 2);
     ctx.fill();

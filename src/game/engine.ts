@@ -1,6 +1,7 @@
 
 import { ARENA_THEMES, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
-import { drawTerrainLayer } from "./terrain";
+import { renderFrame } from "./renderer";
+import { resolveTerrainCollision } from "./terrain";
 
 
 export class ArenaEndlessEngine {
@@ -15,6 +16,9 @@ export class ArenaEndlessEngine {
     private camY = -VIEW_HEIGHT / 2;
     private worldTime = 0;
     private terrainSeed = 12345;
+
+    private brokenObstacles = new Set<string>();
+    private probe = { x: 0, y:0, r:13};
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -74,13 +78,22 @@ export class ArenaEndlessEngine {
     }
 
     private update(dt: number) {
-        this.worldTime += dt
+        this.worldTime += dt;
 
-        const targetX = Math.cos(this.worldTime * 0.35) * 480;
-        const targetY = Math.sin(this.worldTime * 0.35) * 320;
+        const rawX = Math.cos(this.worldTime * 0.35) * 408;
+        const rawY = Math.sin(this.worldTime * 0.35) * 320;
+        const resolved = resolveTerrainCollision(rawX, rawY, 
+            this.probe.r,
+            this.terrainSeed,
+            'colosseum',
+            undefined,
+            this.brokenObstacles
+        );
+        this.probe.x = resolved.x;
+        this.probe.y = resolved.y;
 
-        this.camX += (targetX - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
-        this.camY += (targetY - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
+        this.camX += (this.probe.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
+        this.camY += (this.probe.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
     }
 
     private draw() {
@@ -103,10 +116,18 @@ export class ArenaEndlessEngine {
         ctx.fillStyle = ARENA_THEMES[0].tileA;
         ctx.fillRect(0,0, this.viewWidth, this.viewHeight);
 
-        drawTerrainLayer(ctx, ARENA_THEMES[0], 'colosseum', this.terrainSeed,
-            this.camX, this.camY, this.viewWidth, this.viewHeight
-        );
-
+        renderFrame(ctx, {
+            theme: ARENA_THEMES[0],
+            mapId: 'colosseum',
+            terrainSeed: this.terrainSeed,
+            brokenObstacles: this.brokenObstacles,
+            viewWidth: this.viewWidth,
+            viewHeight: this.viewHeight,
+            camX: this.camX,
+            camY: this.camY,
+            worldTime: this.worldTime,
+            probePos: this.probe,
+        })
         ctx.restore();
     }
 }

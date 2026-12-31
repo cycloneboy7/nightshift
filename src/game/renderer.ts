@@ -17,7 +17,7 @@ export interface RenderState {
     camX: number;
     camY: number;
     worldTime: number;
-    propbePos?: { x: number, y: number, r: number};
+    probePos?: { x: number, y: number, r: number};
 }
 
 interface SortEntry {
@@ -26,7 +26,7 @@ interface SortEntry {
     obs?: TerrainObstacle;
 }
 
-const sortQueue; SortEntry[] = [];
+const sortQueue: SortEntry[] = [];
 
 export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
     const viewW = state.viewWidth ?? VIEW_WIDTH;
@@ -58,8 +58,11 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
     for(let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
         if (obs.x < cullLeft || obs.x > cullRight || obs.y < cullTop || obs.y > cullBottom) continue;
+        sortQueue.push({kind: 'obs', y: obs.y, obs});
+    }
 
-        sortQueue.push({kind: 'probe', y: state.propbePos.y});
+    if (state.probePos) {
+        sortQueue.push({kind: 'probe', y: state.probePos.y});
     }
 
     sortQueue.sort((a,b) => a.y - b.y);
@@ -68,9 +71,9 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
         const it = sortQueue[i];
         if(it.kind === 'obs' && it.obs) {
             drawTerrainObstacle(ctx, it.obs, state.mapId, state.camX, state.camY, state.worldTime);
-        } else if (it.kind === 'probe' && state.propbePos) {
-            const px = state.propbePos.x - state.camX;
-            const py = state.propbePos.y - state.camY;
+        } else if (it.kind === 'probe' && state.probePos) {
+            const px = state.probePos.x - state.camX;
+            const py = state.probePos.y - state.camY;
 
             ctx.fillStyle = '#E8486B';
             ctx.strokeStyle = '#2B131E';
