@@ -370,3 +370,86 @@ function drawGrassCell(
         ctx.fillRect(fx - 1, fy, 4, 3);
     }
 }
+
+function drawWaterCell(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    cx: number,
+    cy: number,
+    seed: number
+) {
+    const h = hash2D(cx, cy, seed + 8191);
+    const sub = h % 100;
+
+    ctx.fillStyle = '4A9BA8';
+    ctx.fillRect(sx, sy, CELL_SIZE + 0.6, CELL_SIZE + 0.6);
+    ctx.fillStyle = '#3F8B99';
+    ctx.fillRect(sx + 4, sy + 4, CELL_SIZE - 8, CELL_SIZE -8);
+
+    if (sub < 18) {
+        const lx = sx + 18 + (h % 14);
+        const ly = sy + 18 + ((h >>> 4) % 14);
+
+        ctx.fillStyle = '#4E8F56';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 6.5, 0.25, Math.PI * 2 - 0.25);
+        ctx.lineTo(lx, ly);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
+// offscreen 8x8 chucks
+
+const TERRAIN_CHUCK_TILES = 8;
+const TERRAIN_CHUCK_PX = TERRAIN_CHUCK_TILES * CELL_SIZE;
+const TERRAIN_CHUCK_CACHE_LIMIT = 48;
+
+let terrainChuckKey = '';
+const terrainChuckCache = new Map<string, HTMLCanvasElement>();
+
+function getTerrainChuckCanvas(
+    chunkX: number,
+    chunkY: number,
+    theme: ArenaTheme,
+    mapId: MapId,
+    seed: number
+) {
+    const modeKey = `${seed}|${mapId}|${theme.name}`;
+
+    if(terrainChuckKey !== modeKey) {
+        terrainChuckKey = modeKey;
+        terrainChuckCache.clear();
+    }
+
+    const key = `${chunkX},${chunkY}`;
+    const cached = terrainChuckCache.get(key);
+
+    if(cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = TERRAIN_CHUCK_PX;
+    canvas.height = TERRAIN_CHUCK_PX;
+
+    const cctx = canvas.getContext('2d')
+    cctx.imageSmoothingEnabled = false;
+}
+
+export function drawTerrainLayer(
+    ctx: CanvasRenderingContext2D,
+    theme: ArenaTheme,
+    mapId: MapId,
+    seed:number,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number
+) {
+    const startChX = Math.floor(camX / TERRAIN_CHUCK_PX);
+    const endChX = Math.floor((camX + viewW) / TERRAIN_CHUCK_PX);
+
+    const startChY = Math.floor(camY / TERRAIN_CHUCK_PX);
+    const endChY = Math.floor((camY + viewH) / TERRAIN_CHUCK_PX);
+
+}
