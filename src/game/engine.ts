@@ -1,6 +1,6 @@
 
 import { ARENA_THEMES, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
-import { CELL_SIZE, sampleBiome } from "./terrain";
+import { drawTerrainLayer } from "./terrain";
 
 
 export class ArenaEndlessEngine {
@@ -103,39 +103,10 @@ export class ArenaEndlessEngine {
         ctx.fillStyle = ARENA_THEMES[0].tileA;
         ctx.fillRect(0,0, this.viewWidth, this.viewHeight);
 
-
-        const startCx = Math.floor(this.camX / CELL_SIZE);
-        const endCx = Math.floor((this.camX + this.viewWidth) / CELL_SIZE)
-
-        const startCy = Math.floor(this.camY / CELL_SIZE);
-        const endCy = Math.floor((this.camY + this.viewHeight) / CELL_SIZE)
-
-        for(let cy = startCy; cy <= endCy; cy++) {
-            const sy = Math.round(cy * CELL_SIZE - this.camY);
-            for(let cx = startCx; cx <= endCx; cx++) {
-                const sx = Math.round(cx * CELL_SIZE - this.camX);
-                const biome = sampleBiome(cx, cy, this.terrainSeed);
-
-                ctx.fillStyle =
-                    biome === 'water' ? '#4A9BA8'
-                    : biome === 'sand' ? '#DFC191'
-                    : biome === 'grass' ? '#8DB366'
-                    : ARENA_THEMES[0].tileA;
-
-                ctx.fillRect(sx, sy, CELL_SIZE + 0.5, CELL_SIZE + 0.5);
-            }
-        }
-
-        const sx = 0 - this.camX;
-        const sy = 0 - this.camY;
-        const pluse = 14 + Math.sin(this.worldTime * 4) * 3;
-        ctx.strokeStyle = ARENA_THEMES[0].banner;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(sx, sy, pluse, 0, Math.PI * 2)
-        ctx.stroke();
+        drawTerrainLayer(ctx, ARENA_THEMES[0], 'colosseum', this.terrainSeed,
+            this.camX, this.camY, this.viewWidth, this.viewHeight
+        );
 
         ctx.restore();
- 
     }
 }

@@ -230,7 +230,7 @@ function drawElevtionEdges(
     }
 
     if(el > elTop) {
-        ctx.fillStyle = biome === 'grass'?'rbga(218,242, 170, 0.42)':'rgba(255, 245, 220, 0.34)';
+        ctx.fillStyle = biome === 'grass'?'rgba(218, 242, 170, 0.42)':'rgba(255, 245, 220, 0.34)';
         ctx.fillRect(sx, sy, CELL_SIZE + 0.6, 2.5);
     }
 
@@ -247,7 +247,7 @@ function drawElevtionEdges(
     // shadoww
     if(elTop > el) {
         ctx.fillStyle = biome === 'water'? 'rgba(12, 32, 38, 0.34)':'rgba(22,14,10,0.24)';
-        ctx.fillRect(sx, sy + 6, CELL_SIZE + 0.6, 6);
+        ctx.fillRect(sx, sy, CELL_SIZE + 0.6, 6);
 
         if(biome === 'water') {
             ctx.fillStyle = 'rgba(225, 250, 255, 0.28)';
@@ -286,20 +286,10 @@ function drawPlazaCell(
     const h = hash2D(cx, cy, seed + 1237)
     const subVar = h % 100;
 
-    if(subVar < 10){
-        ctx.fillStyle = theme.accent;
-        ctx.beginPath();
-        ctx.arc(sx + CELL_SIZE / 2, sy + CELL_SIZE / 2, 15, 0, Math.PI * 2);
-        ctx.fill();
-    } else if(subVar < 24) {
-        ctx.strokeStyle = 'rgba(92, 56, 38, 0.16)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(sx + 10, sy + 12 + (h % 8));
-        ctx.lineTo(sx + 25, sy + 26);
-        ctx.lineTo(sx + 36, sy + 22);
-        ctx.stroke();
-    } else if(subVar < 42) {
+    if(subVar < 14) {
+        ctx.fillStyle = 'rgba(255, 248, 230, 0.09)'
+        ctx.fillRect(sx + 2, sy + 2, CELL_SIZE - 4, CELL_SIZE - 4   )
+    } else if(subVar < 28) {
         const px = sx + 10 + (h % 24);
         const py = sy + 10 + ((h >>> 5) % 24);
         ctx.fillStyle = 'rgba(232, 82, 114, 0.38)';
@@ -325,7 +315,7 @@ function drawSandCell(
 
     //wind riple
     const ry = sy + 14 + (h % 8);
-    ctx.strokeStyle = 'rbga(255, 236, 194, 0.34)';
+    ctx.strokeStyle = 'rgba(255, 236, 194, 0.34)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(sx + 6, ry);
@@ -366,7 +356,7 @@ function drawGrassCell(
         const fy = sy + 12 + ((h >>> 9) % 22);
         ctx.fillStyle = '#4A6934';
         ctx.fillRect(fx, fy + 2, 2, 3);
-        ctx.fillStyle = sub < 12? '#F25C7A': sub < 24? '#FFF301': '#F6C65B';
+        ctx.fillStyle = sub < 12? '#F25C7A': sub < 24? '#FFF3D1': '#F6C65B';
         ctx.fillRect(fx - 1, fy, 4, 3);
     }
 }
@@ -382,7 +372,7 @@ function drawWaterCell(
     const h = hash2D(cx, cy, seed + 8191);
     const sub = h % 100;
 
-    ctx.fillStyle = '4A9BA8';
+    ctx.fillStyle = '#4A9BA8';
     ctx.fillRect(sx, sy, CELL_SIZE + 0.6, CELL_SIZE + 0.6);
     ctx.fillStyle = '#3F8B99';
     ctx.fillRect(sx + 4, sy + 4, CELL_SIZE - 8, CELL_SIZE -8);
@@ -415,7 +405,7 @@ function getTerrainChuckCanvas(
     theme: ArenaTheme,
     mapId: MapId,
     seed: number
-) {
+): HTMLCanvasElement {
     const modeKey = `${seed}|${mapId}|${theme.name}`;
 
     if(terrainChuckKey !== modeKey) {
@@ -432,8 +422,62 @@ function getTerrainChuckCanvas(
     canvas.width = TERRAIN_CHUCK_PX;
     canvas.height = TERRAIN_CHUCK_PX;
 
-    const cctx = canvas.getContext('2d')
+    const cctx = canvas.getContext('2d')!;
     cctx.imageSmoothingEnabled = false;
+
+    const baseCx = chunkX * TERRAIN_CHUCK_TILES;
+    const baseCy = chunkY * TERRAIN_CHUCK_TILES;
+    const pad = TERRAIN_CHUCK_PX;
+
+    const grid: TerrainBiome[][] = new Array(pad);
+    // pre saample 10x10 biome
+    for (let r = 0; r < pad; r++) {
+        const cy = baseCy - 1 + r;
+        const row = new Array<TerrainBiome>(pad);
+        for(let c = 0; c < pad; c++) {
+            row[c] = sampleBiome(baseCx - 1 + c, cy, seed);
+        }
+        grid[r] = row;
+    }
+
+    //bake into 8x8
+    for(let r = 0; r < TERRAIN_CHUCK_TILES; r++) {
+        const cy = baseCy + r;
+        const sy = r * CELL_SIZE;
+        for(let c = 0; c < TERRAIN_CHUCK_TILES; c++) {
+            const cx = baseCx + c;
+            const sx = c * CELL_SIZE;
+            const biome = grid[r + 1][c + 1];
+
+            if (biome === 'plaza') {
+                drawPlazaCell(cctx, sx, sy, cx, cy, theme, seed);
+            } else if (biome === 'sand'){
+                drawSandCell(cctx, sx, sy, cx, cy, seed);
+            } else if (biome === 'grass') {
+                drawGrassCell(cctx, sx, sy, cx, cy, seed);
+            } else {
+                drawWaterCell(cctx, sx, sy, cx, cy, seed);
+            }
+
+            drawElevtionEdges(
+                cctx, sx, sy, biome,
+                grid[r][c + 1],
+                grid[r + 2][c + 1],
+                grid[r + 1][c],
+                grid[r + 1][c + 2]
+            );
+        }
+    }
+
+    if (terrainChuckCache.size >= TERRAIN_CHUCK_CACHE_LIMIT) {
+        const oldest = terrainChuckCache.keys().next().value;
+
+        if (oldest !== undefined)
+            terrainChuckCache.delete(oldest)
+    }
+
+    terrainChuckCache.set(key, canvas);
+    return canvas
 }
 
 export function drawTerrainLayer(
@@ -452,4 +496,12 @@ export function drawTerrainLayer(
     const startChY = Math.floor(camY / TERRAIN_CHUCK_PX);
     const endChY = Math.floor((camY + viewH) / TERRAIN_CHUCK_PX);
 
+    for(let chy = startChY; chy <= endChY; chy++) {
+        const sy = Math.round(chy * TERRAIN_CHUCK_PX - camY);
+        for (let chx = startChX; chx <= endChX; chx++) {
+            const sx = Math.round(chx * TERRAIN_CHUCK_PX - camX);
+            const chunk = getTerrainChuckCanvas(chx, chy, theme, mapId, seed);
+            ctx.drawImage(chunk, sx, sy);
+        }
+    }
 }
