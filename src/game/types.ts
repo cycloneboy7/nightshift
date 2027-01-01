@@ -49,3 +49,44 @@ export interface SpriteAssets {
   player: HTMLImageElement | null;
   loaded: boolean;
 }
+
+export type EnemyKind = 'gladiator' | 'sprinter' | 'archer' | 'champion' | 'megaboss';
+
+export type GladiatorAnimState = 'idle' | 'walk' | 'attack' | 'hurt' | 'defeat';
+
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  name?: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: -1 | 1;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  radius: number;
+  scale: number;
+  damage: number;
+  xpValue: number;
+  animState: GladiatorAnimState;
+  animFrame: number;
+  animTimer: number;
+  hitFlash: number;
+  slowTimer: number;
+  knockX: number;
+  knockY: number;
+  actionState: 'chase' | 'aim' | 'windup' | 'charge_prep' | 'charge';
+  actionTimer: number;
+  aimAngle: number;
+  chargeDirX: number;
+  chargeDirY: number;
+  attackCooldown: number;
+  attackPhase: number;
+  dying: boolean;
+  deathTimer: number;
+  blushIntensity: number;
+  speechText: string | null;
+  speechTimer: number;
+}
