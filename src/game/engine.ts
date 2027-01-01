@@ -1,5 +1,5 @@
 
-import { ARENA_THEMES, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
+import { ARENA_THEMES, PLAYER_BASE_SPEED, PLAYER_RADIUS, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
 import { renderFrame } from "./renderer";
 import { resolveTerrainCollision } from "./terrain";
 import { CharacterId, PlayerState, SpriteAssets } from "./types";
@@ -32,10 +32,19 @@ export class ArenaEndlessEngine {
         loaded: false
     }
 
+    private keys = new Set<string>();
+    private pointerNormX = 0.5;
+    private pointerNormY = 0.5;
+    private pointerActive = false;
+    private manualAimDown = false;
+    private mobileMoveX = 0;
+    private mobileMoveY = 0;
+
+
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         const ctx = canvas.getContext('2d');
-        if(!ctx) throw new Error("Could nt initialize 2D context");
+        if (!ctx) throw new Error("Could nt initialize 2D context");
         this.ctx = ctx;
 
         this.player = this.createPlayer();
@@ -94,7 +103,7 @@ export class ArenaEndlessEngine {
     }
 
     public start() {
-        if(this.rafId !== null) return;
+        if (this.rafId !== null) return;
         this.lastTs = performance.now();
 
         const tick = (ts: number) => {
@@ -118,7 +127,7 @@ export class ArenaEndlessEngine {
     private syncViewportFromCanvas() {
         const rect = this.canvas.getBoundingClientRect();
 
-        if(rect.width <= 0 || rect.height <= 0) return;
+        if (rect.width <= 0 || rect.height <= 0) return;
         const aspect = rect.width / rect.height;
         let vw = VIEW_WIDTH;
         let vh = VIEW_HEIGHT;
@@ -149,12 +158,68 @@ export class ArenaEndlessEngine {
         if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.8);
         if (this.shakeIntensity > 0) this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 28);
 
-        this.player.wingPhase += dt * 2.6;
-        this.player.aimAngle = this.worldTime * 0.8;
-        this.player.facing = Math.cos(this.player.aimAngle) >= 0? 1 : -1;
+       
+        const p = this.player;
 
-        this.camX += (this.player.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
-        this.camY += (this.player.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
+        let mx = this.mobileMoveX;
+        let my = this.mobileMoveY;
+
+        if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
+        if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
+        if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
+        if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
+
+        const len = Math.hypot(mx, my);
+        if (len > 0) {
+            mx /= Math.max(1, len);
+            my /= Math.max(1, len);
+        }
+
+        p.vx = mx * PLAYER_BASE_SPEED;
+        p.vy = my * PLAYER_BASE_SPEED;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+
+        //Collisons aganist nearby props
+        const resolved = resolveTerrainCollision(
+            p.x,
+            p.y,
+            PLAYER_RADIUS,
+            this.terrainSeed,
+            'colosseum',
+            undefined,
+            this.brokenObstacles
+        )
+        p.x = resolved.x;
+        p.y = resolved.y;
+
+        // physics of wings and aiming
+
+        const moving = Math.hypot(p.vx, p.vy) > 10;
+        p.wingPhase += dt * (moving ? 5.2: 2.6);
+
+        if(this.pointerActive) {
+            const pointerWorldX = this.camX + this.pointerNormX * this.viewWidth;
+            const pointerWorldY = this.camY + this.pointerNormY * this.viewHeight;
+
+            p.aimAngle = Math.atan2(pointerWorldY - (p.y - 20), pointerWorldX - p.x);
+
+            if(this.manualAimDown || mx === 0) {
+                p.facing = Math.cos(p.aimAngle) >= 0 ? 1 : -1;
+            } else {
+                p.facing = mx > 0? 1 : -1;
+            }
+        } else if (mx !== 0 || my !== 0) {
+            p.aimAngle = Math.atan2(my, mx);
+            if (mx !== 0) p.facing = mx > 0 ? 1: -1;
+        }
+
+        // camera player link
+
+        this.camX += (p.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
+        this.camY += (p.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
+
     }
 
     private draw() {
@@ -173,8 +238,8 @@ export class ArenaEndlessEngine {
         ctx.scale(dpr, dpr)
         ctx.imageSmoothingEnabled = false;
 
-        const shakeX = this.shakeIntensity > 0? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
-        const shakeY = this.shakeIntensity > 0? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+        const shakeX = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+        const shakeY = this.shakeIntensity > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
         renderFrame(ctx, {
             theme: ARENA_THEMES[0],
@@ -195,5 +260,39 @@ export class ArenaEndlessEngine {
             flashAlpha: this.flashAlpha,
         })
         ctx.restore();
+    }
+
+    public handleKeyDown(code: string) {
+        this.keys.add(code);
+    }
+
+    public handleKeyUp(code: string) {
+        this.keys.delete(code);
+    }
+
+    public handlePointerMove(normX: number, normY: number) {
+        this.pointerNormX = normX;
+        this.pointerNormY = normY;
+        this.pointerActive = true;
+    }
+
+    public handlePointerDown(button: number) {
+        if (button !== 2) this.manualAimDown = true;
+    }
+
+    public handlePointerUp(button: number) {
+        if (button !== 2) this.manualAimDown = false;
+    }
+
+    public handleBlur() {
+        this.keys.clear();
+        this.manualAimDown = false;
+        this.mobileMoveX = 0; 
+        this.mobileMoveY = 0;
+    }
+
+    public setMobileMove(x: number, y: number) {
+        this.mobileMoveX = x;
+        this.mobileMoveY = y;
     }
 }

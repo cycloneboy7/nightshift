@@ -427,7 +427,7 @@ function getTerrainChuckCanvas(
 
     const baseCx = chunkX * TERRAIN_CHUCK_TILES;
     const baseCy = chunkY * TERRAIN_CHUCK_TILES;
-    const pad = TERRAIN_CHUCK_PX;
+    const pad = TERRAIN_CHUCK_TILES + 2;
 
     const grid: TerrainBiome[][] = new Array(pad);
     // pre saample 10x10 biome
