@@ -1,7 +1,7 @@
 
-import { ARENA_THEMES, PLAYER_BASE_SPEED, PLAYER_RADIUS, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
+import { ARENA_THEMES, DASH_COOLDOWN, DASH_DURATION, DASH_SPEED, PLAYER_BASE_SPEED, PLAYER_RADIUS, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
 import { renderFrame } from "./renderer";
-import { resolveTerrainCollision } from "./terrain";
+import { resolveTerrainCollision, getNearbyObstacles } from "./terrain";
 import { CharacterId, PlayerState, SpriteAssets } from "./types";
 
 
@@ -98,7 +98,7 @@ export class ArenaEndlessEngine {
             recoilTimer: 0,
             hitFlash: 0,
             serviceRegenTimer: 22,
-            hugCooldown: 0
+            hubCooldown: 0
         }
     }
 
@@ -160,6 +160,13 @@ export class ArenaEndlessEngine {
 
        
         const p = this.player;
+        p.invulnTimer = Math.max(0, p.invulnTimer - dt)
+        p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+        p.recoilTimer = Math.max(0, p.recoilTimer - dt);
+        p.hitFlash = Math.max(0, p.hitFlash - dt);
+        p.frenzyTimer = Math.max(0, p.frenzyTimer - dt);
+        p.sheildTimer = Math.max(0, p.sheildTimer - dt);
+        p.hubCooldown = Math.max(0, p.hubCooldown - dt);
 
         let mx = this.mobileMoveX;
         let my = this.mobileMoveY;
@@ -175,11 +182,19 @@ export class ArenaEndlessEngine {
             my /= Math.max(1, len);
         }
 
-        p.vx = mx * PLAYER_BASE_SPEED;
-        p.vy = my * PLAYER_BASE_SPEED;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-
+        if (p.dashTimer > 0) {
+            p.dashTimer = Math.max(0, p.dashTimer - dt);
+            p.vx = p.dashDirX * DASH_SPEED;
+            p.vy = p.dashDirY * DASH_SPEED;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            this.tryBreakPropsInRadius(p.x, p.y, 44)
+        } else {
+            p.vx = mx * PLAYER_BASE_SPEED;
+            p.vy = my * PLAYER_BASE_SPEED;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+        }
 
         //Collisons aganist nearby props
         const resolved = resolveTerrainCollision(
@@ -197,7 +212,7 @@ export class ArenaEndlessEngine {
         // physics of wings and aiming
 
         const moving = Math.hypot(p.vx, p.vy) > 10;
-        p.wingPhase += dt * (moving ? 5.2: 2.6);
+        p.wingPhase += dt * (p.dashTimer > 0 ? 8 : moving ? 5.2: 2.6);
 
         if(this.pointerActive) {
             const pointerWorldX = this.camX + this.pointerNormX * this.viewWidth;
@@ -205,10 +220,12 @@ export class ArenaEndlessEngine {
 
             p.aimAngle = Math.atan2(pointerWorldY - (p.y - 20), pointerWorldX - p.x);
 
-            if(this.manualAimDown || mx === 0) {
+            if(this.manualAimDown || (mx === 0 && p.dashTimer <= 0)) {
                 p.facing = Math.cos(p.aimAngle) >= 0 ? 1 : -1;
-            } else {
-                p.facing = mx > 0? 1 : -1;
+            } else if (p.dashTimer > 0 && Math.abs(p.dashDirX) > 0.05) {
+                p.facing = mx >= 0? 1 : -1;
+            } else if (mx !== 0) {
+                p.facing = mx > 0 ? 1 : -1;
             }
         } else if (mx !== 0 || my !== 0) {
             p.aimAngle = Math.atan2(my, mx);
@@ -264,6 +281,9 @@ export class ArenaEndlessEngine {
 
     public handleKeyDown(code: string) {
         this.keys.add(code);
+        if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
+            this.tryDash();
+        }
     }
 
     public handleKeyUp(code: string) {
@@ -277,7 +297,8 @@ export class ArenaEndlessEngine {
     }
 
     public handlePointerDown(button: number) {
-        if (button !== 2) this.manualAimDown = true;
+        if (button === 2) this.tryDash();
+        else this.manualAimDown = true;
     }
 
     public handlePointerUp(button: number) {
@@ -294,5 +315,58 @@ export class ArenaEndlessEngine {
     public setMobileMove(x: number, y: number) {
         this.mobileMoveX = x;
         this.mobileMoveY = y;
+    }
+    // dageing attacks / dash
+    private tryDash() {
+        const p = this.player;
+        if (p.dashCooldown > 0 || p.dashTimer > 0) return;
+
+        let dx = this.mobileMoveX;
+        let dy = this.mobileMoveY;
+
+        if(this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+        if(this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+        if(this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
+        if(this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
+
+        if (dx === 0 && dy === 0) {
+            dx = Math.cos(p.aimAngle);
+            dy = Math.sin(p.aimAngle);
+        }
+
+        const len = Math.hypot(dx, dy) || 1;
+        p.dashDirX = dx / len;
+        p.dashDirY = dy / len;
+        p.dashTimer = DASH_DURATION;
+        p.dashCooldown = DASH_COOLDOWN;
+        p.invulnTimer = Math.max(p.invulnTimer, DASH_DURATION + 0.12);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+    }
+
+    public triggerMobileDash() {
+        this.tryDash();
+    }
+
+    private tryBreakPropsInRadius(x: number, y: number, radius: number): boolean {
+        const nearby = getNearbyObstacles(
+            x, y,
+            this.terrainSeed,
+            'colosseum',
+            radius + 36,
+            undefined,
+            this.brokenObstacles
+        )
+
+        let brokeAny = false;
+        for (const obs of nearby) {
+            if (!obs.breakable) continue;
+            if (Math.hypot(obs.x - x, obs.y - y) > radius + obs.r) continue;
+            this.brokenObstacles.add(obs.id)
+            brokeAny = true;
+        }
+        if (brokeAny) {
+            this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+        }
+        return brokeAny;
     }
 }

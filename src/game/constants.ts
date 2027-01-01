@@ -1,4 +1,4 @@
-import { ArenaTheme } from './types';
+import { ArenaTheme, CharacterId } from './types';
 
 export const VIEW_WIDTH = 960;
 export const VIEW_HEIGHT = 540;
@@ -26,3 +26,39 @@ export const ARENA_THEMES: ArenaTheme[] = [
     banner: '#9E2A47',
   },
 ]
+
+export interface CharacterConfig {
+  id: CharacterId;
+  name: string;
+  tagline: string;
+  weaponLabel: string;
+  weaponShort: string;
+  evolvedLabel: string;
+  evolvedShort: string;
+  accentColor: string;
+  perk: string;
+  speedMult: number;
+  damageMult: number;
+  xpMult: number;
+  bonusHp: number;
+}
+
+export const CHARACTER_LIST: CharacterId[] = ['chery'];
+
+export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
+  chery: {
+    id: 'chery',
+    name: 'Chery',
+    tagline: 'Heart Bow & wings',
+    weaponLabel: 'Heart Bow',
+    weaponShort: 'Bow',
+    evolvedLabel: 'Seraphim Volley',
+    evolvedShort: 'Seraphim',
+    accentColor: '#E8486B',
+    perk: 'Balanced agile shooter with heart arrows & wings',
+    speedMult: 1.0,
+    damageMult: 1.0,
+    xpMult: 1.0,
+    bonusHp: 0,
+  },
+}

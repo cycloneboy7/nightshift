@@ -25,7 +25,7 @@ export interface PlayerState {
   recoilTimer: number;
   hitFlash: number;
   serviceRegenTimer: number;
-  hugCooldown: number;
+  hubCooldown: number;
 }
 
 export interface Vec2 {
