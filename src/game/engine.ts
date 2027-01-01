@@ -1,5 +1,15 @@
-
-import { ARENA_THEMES, DASH_COOLDOWN, DASH_DURATION, DASH_SPEED, PLAYER_BASE_SPEED, PLAYER_RADIUS, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
+import { 
+    ARENA_THEMES,
+    CHARACTERS,
+    DASH_COOLDOWN, 
+    DASH_DURATION, 
+    DASH_SPEED, 
+    PLAYER_BASE_SPEED, 
+    PLAYER_RADIUS, 
+    SPRITE_PATHS, 
+    VIEW_HEIGHT, 
+    VIEW_WIDTH
+} from "./constants";
 import { renderFrame } from "./renderer";
 import { resolveTerrainCollision, getNearbyObstacles } from "./terrain";
 import { CharacterId, PlayerState, SpriteAssets } from "./types";
@@ -73,6 +83,7 @@ export class ArenaEndlessEngine {
     }
 
     private createPlayer(): PlayerState {
+        const maxHp = 100 + CHARACTERS[this.character].bonusHp;
         return {
             x: 0,
             y: 0,
@@ -80,8 +91,7 @@ export class ArenaEndlessEngine {
             vy: 0,
             facing: 1,
             aimAngle: 0,
-            hp: 100,
-            maxHp: 100,
+            hp: maxHp,
             level: 1,
             xp: 0,
             xpToNext: 10,
@@ -98,8 +108,25 @@ export class ArenaEndlessEngine {
             recoilTimer: 0,
             hitFlash: 0,
             serviceRegenTimer: 22,
-            hubCooldown: 0
+            hubCooldown: 0,
+            maxHp,
         }
+    }
+
+    public setCharacter(c: CharacterId) {
+        this.character = c;
+        const cfg = CHARACTERS[c];
+        const targetMax = 100 + cfg.bonusHp;
+        this.player.maxHp = targetMax;
+        this.player.hp = Math.min(this.player.hp , targetMax)
+    }
+
+    private getMoveSpeed(): number {
+        return PLAYER_BASE_SPEED * CHARACTERS[this.character].speedMult;
+    }
+
+    private getBaseDamageMult(): number {
+        return CHARACTERS[this.character].damageMult;
     }
 
     public start() {
@@ -190,8 +217,9 @@ export class ArenaEndlessEngine {
             p.y += p.vy * dt;
             this.tryBreakPropsInRadius(p.x, p.y, 44)
         } else {
-            p.vx = mx * PLAYER_BASE_SPEED;
-            p.vy = my * PLAYER_BASE_SPEED;
+            const moveSpeed = this.getMoveSpeed();
+            p.vx = mx * moveSpeed;
+            p.vy = my * moveSpeed;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
         }
@@ -223,7 +251,7 @@ export class ArenaEndlessEngine {
             if(this.manualAimDown || (mx === 0 && p.dashTimer <= 0)) {
                 p.facing = Math.cos(p.aimAngle) >= 0 ? 1 : -1;
             } else if (p.dashTimer > 0 && Math.abs(p.dashDirX) > 0.05) {
-                p.facing = mx >= 0? 1 : -1;
+                p.facing = p.dashTimer >= 0? 1 : -1;
             } else if (mx !== 0) {
                 p.facing = mx > 0 ? 1 : -1;
             }
@@ -278,6 +306,8 @@ export class ArenaEndlessEngine {
         })
         ctx.restore();
     }
+
+    // Controls
 
     public handleKeyDown(code: string) {
         this.keys.add(code);

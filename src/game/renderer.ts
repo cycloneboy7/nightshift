@@ -1,4 +1,4 @@
-import { PLAYER_DRAW_SCALE, PLAYER_RADIUS, VIEW_HEIGHT , VIEW_WIDTH } from './constants';
+import { PLAYER_DRAW_SCALE, VIEW_HEIGHT , VIEW_WIDTH } from './constants';
 import {
   TerrainObstacle,
   drawTerrainLayer,
@@ -79,6 +79,26 @@ function drawPlayer(
     ctx.beginPath();
     ctx.ellipse(sx, sy + 5, 16, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (player.frenzyTimer > 0) {
+        const p = 0.5 + 0.5 * Math.sin(worldTime * 16);
+        ctx.strokeStyle = `rgba(245, 196, 94, ${0.65 + p * 0.35})`;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 26 + p * 5, 12 + p * 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    if (player.sheildTimer > 0) {
+        const p = 0.5 + 0.5 * Math.sin(worldTime * 10);
+        ctx.fillStyle = `rgba(255, 226, 138, ${0.14 + p * 0.08})`;
+        ctx.strokeStyle = `rgba(255, 226, 138, ${0.72 + p * 0.24})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 20, 31, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
 
     const bob = player.dashTimer > 0? -4 : Math.sin(player.wingPhase * 2) * 3;
     const drawX = sx;
