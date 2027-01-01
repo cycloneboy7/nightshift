@@ -1,11 +1,11 @@
-import { PLAYER_DRAW_SCALE, VIEW_HEIGHT , VIEW_WIDTH } from './constants';
+import { PLAYER_DRAW_SCALE, VIEW_HEIGHT , VIEW_WIDTH, GLADIATOR_ANIMS, GLADIATOR_CELL_SIZE, GLADIATOR_BASE_SCALE } from './constants';
 import {
   TerrainObstacle,
   drawTerrainLayer,
   drawTerrainObstacle,
   getNearbyObstacles,
 } from './terrain';
-import { ArenaTheme, CharacterId, MapId, PlayerState, SpriteAssets } from './types';
+import { ArenaTheme, CharacterId, Enemy, MapId, PlayerState, SpriteAssets } from './types';
 
 export interface RenderState {
     theme: ArenaTheme;
@@ -20,10 +20,12 @@ export interface RenderState {
     camY: number;
     worldTime: number;
     player: PlayerState;
-    sprites: SpriteAssets;
     shakeX?: number;
     shakeY?: number;
     flashAlpha?: number;
+
+    eneimes: Enemy[];
+    sprites: SpriteAssets;
 }
 
 const glowSpriteCache = new Map<string, HTMLCanvasElement>();
@@ -177,6 +179,72 @@ function drawPlayer(
 
     ctx.restore();
 }   
+
+function drawEnemy(
+    ctx: CanvasRenderingContext2D,
+    e: Enemy,
+    camX: number,
+    camY: number,
+    sprites: SpriteAssets,
+    _worldTime: number,
+    viewW: number,
+    viewH: number
+) {
+    const sx = e.x - camX;
+    const sy = e.y - camY;
+
+    if (sx < -120 || sx > viewW + 120 || sy < -140 || sy > viewH + 120) return;
+
+    ctx.save();
+    if (e.dying) {
+        ctx.globalAlpha = Math.max(0, e.deathTimer / 0.45);
+    }
+
+    const sizeScale = e.scale / 2.55;
+    ctx.fillStyle = 'rgba(34, 16, 26, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 5, 19 * sizeScale, 7.5 * sizeScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const w = GLADIATOR_CELL_SIZE * e.scale;
+    const h = GLADIATOR_CELL_SIZE * e.scale;
+    const anim = GLADIATOR_ANIMS[e.animState];
+    const frame = Math.min(Math.max(0, e.animFrame), anim.frames - 1);
+    const sheet = e.facing === -1? sprites.gladiatorLeft : sprites.gladiatorRight;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(sx, sy);
+    if (e.hitFlash > 0) ctx.scale(1.07, 0.94);
+
+    if (sheet) {
+        ctx.drawImage(
+            sheet,
+            frame * GLADIATOR_CELL_SIZE,
+            anim.row * GLADIATOR_CELL_SIZE,
+            GLADIATOR_CELL_SIZE,
+            GLADIATOR_CELL_SIZE,
+            -w / 2,
+            -h + 7,
+            w,
+            h
+        );
+    } else {
+        ctx.fillStyle = '#E8B894';
+        ctx.fillRect(-18 * sizeScale, -54 * sizeScale, 36 * sizeScale, 54 * sizeScale);
+    }
+
+    if (e.hitFlash > 0) {
+        ctx.fillStyle = `rgba(255, 210, 224, ${Math.min(0.52, e.hitFlash * 3.0)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, -h * 0.42, 22 * sizeScale, 26 * sizeScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+}
+
 
 interface SortEntry {
     kind: 'obs' | 'player';

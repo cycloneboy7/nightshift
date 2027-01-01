@@ -1,4 +1,4 @@
-import { ArenaTheme, CharacterId } from './types';
+import { ArenaTheme, CharacterId, GladiatorAnimState } from './types';
 
 export const VIEW_WIDTH = 960;
 export const VIEW_HEIGHT = 540;
@@ -8,6 +8,18 @@ export const PLAYER_BASE_SPEED = 218;
 export const DASH_SPEED = 590;
 export const DASH_DURATION = 0.16;
 export const DASH_COOLDOWN = 1.05;
+
+export const GLADIATOR_CELL_SIZE = 32;
+export const GLADIATOR_BASE_SCALE = 2.55;
+export const MAX_ENEMIES = 280;
+
+export const GLADIATOR_ANIMS: Record<GladiatorAnimState, {row: number; frames: number; fps: number; loop: boolean}> = {
+  idle: {row: 0, frames: 5, fps: 7, loop: true},
+  walk: { row: 1, frames: 8, fps: 12, loop: true},
+  attack: {row: 2, frames: 7, fps: 13, loop: false},
+  hurt: {row: 3, frames: 3, fps: 10, loop: false},
+  defeat: {row: 4, frames: 7, fps: 7, loop:false}
+}
 
 export const SPRITE_PATHS = {
   gladiatorRight: '/assets/sprites/Gladiator-Sprite_Sheet_9623f593.png',
