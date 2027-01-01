@@ -20,6 +20,9 @@ export class ArenaEndlessEngine {
     private brokenObstacles = new Set<string>();
     private probe = { x: 0, y:0, r:13};
 
+    private shakeIntensity = 0;
+    private flashAlpha = 0;
+
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         const ctx = canvas.getContext('2d');
@@ -80,6 +83,9 @@ export class ArenaEndlessEngine {
     private update(dt: number) {
         this.worldTime += dt;
 
+        if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.8);
+        if (this.shakeIntensity > 0) this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 28);
+
         const rawX = Math.cos(this.worldTime * 0.35) * 408;
         const rawY = Math.sin(this.worldTime * 0.35) * 320;
         const resolved = resolveTerrainCollision(rawX, rawY, 
@@ -112,9 +118,8 @@ export class ArenaEndlessEngine {
         ctx.scale(dpr, dpr)
         ctx.imageSmoothingEnabled = false;
 
-        // fill viewport with arena color
-        ctx.fillStyle = ARENA_THEMES[0].tileA;
-        ctx.fillRect(0,0, this.viewWidth, this.viewHeight);
+        const shakeX = this.shakeIntensity > 0? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+        const shakeY = this.shakeIntensity > 0? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
         renderFrame(ctx, {
             theme: ARENA_THEMES[0],
@@ -126,6 +131,9 @@ export class ArenaEndlessEngine {
             camX: this.camX,
             camY: this.camY,
             worldTime: this.worldTime,
+            shakeX,
+            shakeY,
+            flashAlpha: this.flashAlpha,
             probePos: this.probe,
         })
         ctx.restore();

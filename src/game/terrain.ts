@@ -488,7 +488,8 @@ export function drawTerrainLayer(
     camX: number,
     camY: number,
     viewW: number,
-    viewH: number
+    viewH: number,
+    worldTime: number,
 ) {
     const startChX = Math.floor(camX / TERRAIN_CHUCK_PX);
     const endChX = Math.floor((camX + viewW) / TERRAIN_CHUCK_PX);
@@ -502,6 +503,26 @@ export function drawTerrainLayer(
             const sx = Math.round(chx * TERRAIN_CHUCK_PX - camX);
             const chunk = getTerrainChuckCanvas(chx, chy, theme, mapId, seed);
             ctx.drawImage(chunk, sx, sy);
+        }
+    }
+
+    //sunlight visiablity on water
+    const startCx = Math.floor(camX / CELL_SIZE);
+    const endCx = Math.floor((camX + viewW) / CELL_SIZE);
+
+    const startCy = Math.floor(camY / CELL_SIZE);
+    const endCy = Math.floor((camY + viewW) / CELL_SIZE);
+
+    ctx.fillStyle = 'rgba(220, 248, 255, 0.26)';
+    for(let cy = startCy; cy <= endCy; cy++) {
+        const sy = cy * CELL_SIZE - camY;
+        for (let cx = startCx; cx <= endCx; cx++) {
+            if (sampleBiome(cx, cy, seed) !== 'water') continue;
+
+            const sx = cx * CELL_SIZE - camX;
+            const drift = Math.sin(worldTime * 2.4 + cx * 0.9 + cy * 0.7 ) * 5;
+            ctx.fillRect(sx + 10 + drift,sy + 16, 12, 2);
+            ctx.fillRect(sx + 22 - drift * 0.7, sy + 32, 9, 2);
         }
     }
 }
