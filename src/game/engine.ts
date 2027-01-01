@@ -1,7 +1,8 @@
 
-import { ARENA_THEMES, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
+import { ARENA_THEMES, SPRITE_PATHS, VIEW_HEIGHT, VIEW_WIDTH } from "./constants";
 import { renderFrame } from "./renderer";
 import { resolveTerrainCollision } from "./terrain";
+import { CharacterId, PlayerState, SpriteAssets } from "./types";
 
 
 export class ArenaEndlessEngine {
@@ -18,16 +19,78 @@ export class ArenaEndlessEngine {
     private terrainSeed = 12345;
 
     private brokenObstacles = new Set<string>();
-    private probe = { x: 0, y:0, r:13};
 
     private shakeIntensity = 0;
     private flashAlpha = 0;
+
+    private character: CharacterId = 'chery';
+    private player: PlayerState;
+    private sprites: SpriteAssets = {
+        gladiatorLeft: null,
+        gladiatorRight: null,
+        player: null,
+        loaded: false
+    }
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         const ctx = canvas.getContext('2d');
         if(!ctx) throw new Error("Could nt initialize 2D context");
         this.ctx = ctx;
+
+        this.player = this.createPlayer();
+        this.loadSprites();
+    }
+
+    private loadSprites() {
+        const loadImg = (src: string): Promise<HTMLImageElement | null> =>
+            new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => resolve(null);
+                img.src = src;
+            })
+        Promise.all([
+            loadImg(SPRITE_PATHS.gladiatorRight),
+            loadImg(SPRITE_PATHS.gladiatorLeft),
+            loadImg(SPRITE_PATHS.player)
+        ]).then(([right, left, player]) => {
+            this.sprites = {
+                gladiatorRight: right,
+                gladiatorLeft: left,
+                player, loaded: true
+            }
+        })
+    }
+
+    private createPlayer(): PlayerState {
+        return {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            facing: 1,
+            aimAngle: 0,
+            hp: 100,
+            maxHp: 100,
+            level: 1,
+            xp: 0,
+            xpToNext: 10,
+            invulnTimer: 0,
+            dashTimer: 0,
+            dashCooldown: 0,
+            dashDirX: 1,
+            dashDirY: 0,
+            frenzyTimer: 0,
+            frenzyMax: 8.5,
+            sheildTimer: 0,
+            shieldMax: 3.0,
+            wingPhase: 0,
+            recoilTimer: 0,
+            hitFlash: 0,
+            serviceRegenTimer: 22,
+            hugCooldown: 0
+        }
     }
 
     public start() {
@@ -86,20 +149,12 @@ export class ArenaEndlessEngine {
         if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.8);
         if (this.shakeIntensity > 0) this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 28);
 
-        const rawX = Math.cos(this.worldTime * 0.35) * 408;
-        const rawY = Math.sin(this.worldTime * 0.35) * 320;
-        const resolved = resolveTerrainCollision(rawX, rawY, 
-            this.probe.r,
-            this.terrainSeed,
-            'colosseum',
-            undefined,
-            this.brokenObstacles
-        );
-        this.probe.x = resolved.x;
-        this.probe.y = resolved.y;
+        this.player.wingPhase += dt * 2.6;
+        this.player.aimAngle = this.worldTime * 0.8;
+        this.player.facing = Math.cos(this.player.aimAngle) >= 0? 1 : -1;
 
-        this.camX += (this.probe.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
-        this.camY += (this.probe.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
+        this.camX += (this.player.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
+        this.camY += (this.player.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
     }
 
     private draw() {
@@ -128,13 +183,16 @@ export class ArenaEndlessEngine {
             brokenObstacles: this.brokenObstacles,
             viewWidth: this.viewWidth,
             viewHeight: this.viewHeight,
+            showPlayer: true,
+            character: this.character,
             camX: this.camX,
             camY: this.camY,
             worldTime: this.worldTime,
+            player: this.player,
+            sprites: this.sprites,
             shakeX,
             shakeY,
             flashAlpha: this.flashAlpha,
-            probePos: this.probe,
         })
         ctx.restore();
     }

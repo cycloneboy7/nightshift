@@ -1,11 +1,11 @@
-import { VIEW_HEIGHT, VIEW_WIDTH } from './constants';
+import { PLAYER_DRAW_SCALE, PLAYER_RADIUS, VIEW_HEIGHT , VIEW_WIDTH } from './constants';
 import {
   TerrainObstacle,
   drawTerrainLayer,
   drawTerrainObstacle,
   getNearbyObstacles,
 } from './terrain';
-import { ArenaTheme, MapId } from './types';
+import { ArenaTheme, CharacterId, MapId, PlayerState, SpriteAssets } from './types';
 
 export interface RenderState {
     theme: ArenaTheme;
@@ -14,13 +14,16 @@ export interface RenderState {
     brokenObstacles: Set<string>;
     viewWidth?: number;
     viewHeight?: number;
+    showPlayer?:  boolean;
+    character: CharacterId; 
     camX: number;
     camY: number;
     worldTime: number;
+    player: PlayerState;
+    sprites: SpriteAssets;
     shakeX?: number;
     shakeY?: number;
-    flashAlpha?: number,
-    probePos?: { x: number, y: number, r: number};
+    flashAlpha?: number;
 }
 
 const glowSpriteCache = new Map<string, HTMLCanvasElement>();
@@ -28,7 +31,7 @@ const glowSpriteCache = new Map<string, HTMLCanvasElement>();
 export function getGlowSprite(
     key: string,
     inner: string,
-    outer: 'rgba(0,0,0,0)'
+    outer =  'rgba(0,0,0,0)'
 ): HTMLCanvasElement {
     const existing = glowSpriteCache.get(key);
     if (existing) return existing;
@@ -51,8 +54,112 @@ export function getGlowSprite(
     return c;
 }
 
+function drawPlayer(
+    ctx: CanvasRenderingContext2D,
+    player: PlayerState,
+    _character: CharacterId,
+    camX: number,
+    camY: number,
+    sprites: SpriteAssets,
+    worldTime: number
+) {
+    const sx = player.x - camX;
+    const sy = player.y - camY;
+
+    ctx.save();
+
+    const isBlinking = player.invulnTimer > 0 && player.dashTimer <= 0 &&
+        player.sheildTimer <= 0 && Math.floor(worldTime * 18) % 2 === 0;
+    
+    if (isBlinking) ctx.globalAlpha = 0.45;
+
+
+    //shadow 
+    ctx.fillStyle = 'rgba(34, 16, 26, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 5, 16, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bob = player.dashTimer > 0? -4 : Math.sin(player.wingPhase * 2) * 3;
+    const drawX = sx;
+    const drawY = sy + bob;
+
+    // wings
+    const flap = Math.sin(player.wingPhase * 3.1) * 5;
+    ctx.save();
+    ctx.translate(drawX, drawY - 20);
+    for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.translate(7, -2);
+        ctx.rotate(-0.18 + flap * 0.045);
+        ctx.fillStyle = '#2B131E';
+        ctx.fillRect(0, -10, 18, 10);
+        ctx.fillRect(4, -2, 12, 7);
+        ctx.fillStyle = player.dashTimer > 0 || player.frenzyTimer > 0? '#FFE6A8' : '#FFF9F0';
+        ctx.fillRect(2, -8, 14, 6);
+        ctx.fillRect(5, -1, 9, 4);
+        ctx.fillStyle = '#F6C2C7';
+        ctx.fillRect(3, -4, 10, 2.5);
+        ctx.restore();
+    }
+    ctx.restore();
+
+    // body
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const w = 16 * PLAYER_DRAW_SCALE;
+    const h = 16 * PLAYER_DRAW_SCALE;
+
+    ctx.translate(drawX, drawY);
+
+    if(player.facing === -1) ctx.scale(-1, 1);
+    if (player.dashTimer > 0) ctx.rotate(0.18);
+    else if (player.recoilTimer > 0) ctx.rotate(-0.08);
+
+    if (sprites.player) {
+        ctx.drawImage(sprites.player, -w * 0.45, -h + 5, w, h);
+    } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(-13, -34, 26, 34);
+    }
+
+    if (player.hitFlash > 0) {
+        ctx.fillStyle = `rgba(255, 80, 110, ${Math.min(0.6, player.hitFlash * 2.5)})`;
+        ctx.fillRect(-16, -h + 6, 32, h - 6);
+    }
+    ctx.restore();
+
+    // golden crown floating
+
+    ctx.strokeStyle = '#F5C45E';
+    ctx.lineWidth = 2.4; 
+    ctx.beginPath();
+    ctx.ellipse(drawX, drawY - 44 + Math.sin(worldTime * 5) * 1.4, 10, 3.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Bow
+
+    ctx.save();
+    ctx.translate(drawX, drawY - 20);
+    ctx.rotate(player.aimAngle);
+    ctx.strokeStyle = '#3B1823';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.arc(9, 0, 14, -1.05, 1.05);
+    ctx.stroke();
+    ctx.strokeStyle = player.frenzyTimer > 0? '#FFE28A':'#E8B85F';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(9, 0, 14, -1.0, 1.0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+}   
+
 interface SortEntry {
-    kind: 'obs' | 'probe';
+    kind: 'obs' | 'player';
     y: number;
     obs?: TerrainObstacle;
 }
@@ -98,8 +205,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
         sortQueue.push({kind: 'obs', y: obs.y, obs});
     }
 
-    if (state.probePos) {
-        sortQueue.push({kind: 'probe', y: state.probePos.y});
+    if (state.showPlayer !== false) {
+        sortQueue.push({kind: 'player', y: state.player.y});
     }
 
     sortQueue.sort((a,b) => a.y - b.y);
@@ -108,21 +215,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
         const it = sortQueue[i];
         if(it.kind === 'obs' && it.obs) {
             drawTerrainObstacle(ctx, it.obs, state.mapId, cx, cy, state.worldTime);
-        } else if (it.kind === 'probe' && state.probePos) {
-            const px = state.probePos.x - cx;
-            const py = state.probePos.y - cy;
-
-            ctx.fillStyle = '#E8486B';
-            ctx.strokeStyle = '#2B131E';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(px, py, state.probePos.r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+        } else if (it.kind === 'player') {
+            drawPlayer(ctx, state.player, state.character, cx, cy, state.sprites, state.worldTime);
         }
     }
 
-    if (!cachedVigGrad || cachedVigW !== viewH || cachedVigH !== viewH || cachedVigColor !== state.theme.vignette) {
+    if (!cachedVigGrad || cachedVigW !== viewW || cachedVigH !== viewH || cachedVigColor !== state.theme.vignette) {
         cachedVigW = viewW;
         cachedVigH = viewH;
         cachedVigColor = state.theme.vignette;
