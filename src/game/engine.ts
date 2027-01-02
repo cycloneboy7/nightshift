@@ -4,6 +4,9 @@ import {
     DASH_COOLDOWN, 
     DASH_DURATION, 
     DASH_SPEED, 
+    GLADIATOR_ANIMS,
+    GLADIATOR_BASE_SCALE,
+    MAX_ENEMIES,
     PLAYER_BASE_SPEED, 
     PLAYER_RADIUS, 
     SPRITE_PATHS, 
@@ -12,7 +15,7 @@ import {
 } from "./constants";
 import { renderFrame } from "./renderer";
 import { resolveTerrainCollision, getNearbyObstacles } from "./terrain";
-import { CharacterId, PlayerState, SpriteAssets } from "./types";
+import { CharacterId, Enemy, EnemyKind, PlayerState, SpriteAssets } from "./types";
 
 
 export class ArenaEndlessEngine {
@@ -49,6 +52,9 @@ export class ArenaEndlessEngine {
     private manualAimDown = false;
     private mobileMoveX = 0;
     private mobileMoveY = 0;
+    private nextId = 1;
+    private enemies: Enemy[] = [];
+    private spawnTimer = 0.6;
 
 
     constructor(canvas: HTMLCanvasElement) {
@@ -128,6 +134,89 @@ export class ArenaEndlessEngine {
     private getBaseDamageMult(): number {
         return CHARACTERS[this.character].damageMult;
     }
+
+
+    private makeEnemy(kind: EnemyKind, x: number, y: number): Enemy {
+        const isSprint = kind === 'sprinter';
+        const isArcher = kind === 'archer';
+        const maxHp = isArcher ? 28 : isSprint ? 18 : 32;
+        const speed = isArcher ? 112 : isSprint ? 172 : 128;
+
+        return {
+            id: this.nextId++,
+            kind,
+            x, y,
+            vx: 0, vy: 0,
+            facing: x> this.player.x ? -1 : 1,
+            hp: maxHp,
+            speed,
+            radius: isSprint ? 15:19,
+            scale: isSprint ? GLADIATOR_BASE_SCALE * 0.86 : GLADIATOR_BASE_SCALE,
+            damage: isSprint ? 14 : isArcher ? 16 : 18,
+            xpValue: isArcher ? 3 : isSprint ? 2 : 1,
+            animState: 'walk',
+            animFrame: Math.floor(Math.random() * 6),
+            animTimer: 0,
+            hitFlash: 0,
+            slowTimer: 0,
+            knockX: 0,
+            knockY: 0,
+            actionState: 'chase',
+            actionTimer: 0,
+            aimAngle: 0,
+            chargeDirX: 1,
+            chargeDirY: 0,
+            attackCooldown: isArcher ? 2.0 + Math.random() : 0,
+            attackPhase: 0,
+            dying: false,
+            deathTimer: 0,
+            blushIntensity: 0,
+            speechText: null,
+            speechTimer: 0,
+            maxHp
+        }
+    }
+
+    public spawnEnemyOnRing(kind: EnemyKind) {
+        if (this.enemies.length >= MAX_ENEMIES) return;
+        const angle = Math.random() * Math.PI * 2;
+        const pad = 42 + Math.random() * 48;
+        const rx = Math.min(460, this.viewWidth * 0.44) + pad;
+        const ry = Math.min(390, this.viewHeight * 0.44) + pad;
+
+        const x = this.player.x + Math.cos(angle) * rx;
+        const y = this.player.y + Math.sin(angle) * ry;
+        this.enemies.push(this.makeEnemy(kind, x, y));
+    }
+
+    public stepEnemyAnim(e: Enemy, dt: number) {
+        const anim = GLADIATOR_ANIMS[e.animState];
+        e.animTimer += dt;
+        const frameDur = 1 / anim.fps;
+        while (e.animTimer >= frameDur) {
+            e.animTimer -= frameDur;
+            if(e.animFrame < anim.frames - 1) e.animFrame++;
+            else if (anim.loop) e.animFrame = 0;
+        }
+    }
+
+    public updateEnemies(dt: number) {
+        const px = this.player.x;
+        const py = this.player.y;
+        for (let i= 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            const dx = px - e.x;
+            const dy = py - e.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            e.facing = dx >= 0? 1 : -1;
+            e.vx = (dx /dist) * e.speed;
+            e.vy = (dy / dist ) * e.speed;
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+            this.stepEnemyAnim(e,dt);
+        }
+    }
+
 
     public start() {
         if (this.rafId !== null) return;
@@ -265,6 +354,15 @@ export class ArenaEndlessEngine {
         this.camX += (p.x - this.viewWidth / 2 - this.camX) * Math.min(1, dt * 10);
         this.camY += (p.y - this.viewHeight / 2 - this.camY) * Math.min(1, dt * 10);
 
+
+        //enemeies spawn
+
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0 && this.enemies.length < 18) {
+            this.spawnTimer = 0.9;
+            this.spawnEnemyOnRing('gladiator');
+        }
+        this.updateEnemies(dt);
     }
 
     private draw() {
@@ -299,6 +397,7 @@ export class ArenaEndlessEngine {
             camY: this.camY,
             worldTime: this.worldTime,
             player: this.player,
+            eneimes: this.enemies,
             sprites: this.sprites,
             shakeX,
             shakeY,

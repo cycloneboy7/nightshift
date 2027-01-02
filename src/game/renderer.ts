@@ -247,9 +247,10 @@ function drawEnemy(
 
 
 interface SortEntry {
-    kind: 'obs' | 'player';
+    kind: 'obs' | 'enemy' |'player';
     y: number;
     obs?: TerrainObstacle;
+    enemy?: Enemy;
 }
 
 const sortQueue: SortEntry[] = [];
@@ -293,6 +294,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
         sortQueue.push({kind: 'obs', y: obs.y, obs});
     }
 
+    for(let i = 0; i < state.eneimes.length; i++) {
+        const enemy = state.eneimes[i];
+        if (enemy.x < cullLeft || enemy.x > cullRight || enemy.y < cullTop || enemy.y > cullBottom) continue;
+        sortQueue.push({kind: 'enemy', y: enemy.y, enemy});
+    }
+
     if (state.showPlayer !== false) {
         sortQueue.push({kind: 'player', y: state.player.y});
     }
@@ -305,6 +312,8 @@ export function renderFrame(ctx: CanvasRenderingContext2D, state: RenderState) {
             drawTerrainObstacle(ctx, it.obs, state.mapId, cx, cy, state.worldTime);
         } else if (it.kind === 'player') {
             drawPlayer(ctx, state.player, state.character, cx, cy, state.sprites, state.worldTime);
+        } else if (it.kind === 'enemy' && it.enemy) {
+            drawEnemy(ctx, it.enemy, cx, cy, state.sprites, state.worldTime, viewW, viewH);
         }
     }
 
