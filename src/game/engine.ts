@@ -1,3 +1,4 @@
+import { write } from "fs";
 import { 
     ARENA_THEMES,
     CHARACTERS,
@@ -14,7 +15,7 @@ import {
     VIEW_WIDTH
 } from "./constants";
 import { renderFrame } from "./renderer";
-import { resolveTerrainCollision, getNearbyObstacles } from "./terrain";
+import { resolveTerrainCollision, getNearbyObstacles, sampleBiomeAtWorld } from "./terrain";
 import { CharacterId, Enemy, EnemyKind, PlayerState, SpriteAssets } from "./types";
 
 
@@ -201,20 +202,108 @@ export class ArenaEndlessEngine {
     }
 
     public updateEnemies(dt: number) {
+        const enemies = this.enemies;
+        const len = enemies.length;
+        if (len === 0) return;
+
+        const frameObstacles = getNearbyObstacles(
+            this.player.x,
+            this.player.y,
+            this.terrainSeed,
+            'colosseum',
+            820, 
+            undefined,
+            this.brokenObstacles
+        )
+        const obsCount = frameObstacles.length;
         const px = this.player.x;
         const py = this.player.y;
-        for (let i= 0; i < this.enemies.length; i++) {
-            const e = this.enemies[i];
+
+        let writeIdx = 0;
+        for (let i = 0; i < len; i++) {
+            const e = enemies[i];
+            if (e.dying) {
+                e.deathTimer -= dt;
+                this.stepEnemyAnim(e, dt);
+                if (e.deathTimer > 0) enemies[writeIdx++] = e;
+                continue;
+            }
+
+            if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+            if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+            if (e.speechTimer > 0) e.speechTimer = Math.max(0, e.speechTimer - dt);
+
+            const inWater = sampleBiomeAtWorld(e.x, e.y, this.terrainSeed) === 'water';
+            const waterSlow = inWater ? 0.74 : 1.0;
+            const slowMult = (e.slowTimer > 0 ? 0.62:1.0) * waterSlow;
+
             const dx = px - e.x;
             const dy = py - e.y;
             const dist = Math.hypot(dx, dy) || 1;
-            e.facing = dx >= 0? 1 : -1;
-            e.vx = (dx /dist) * e.speed;
-            e.vy = (dy / dist ) * e.speed;
+            e.facing = dx >= 0 ? 1 : -1;
+
+            e.vx = (dx / dist) * e.speed * slowMult + e.knockX;
+            e.vy = (dy / dist) * e.speed * slowMult + e.knockY;
             e.x += e.vx * dt;
             e.y += e.vy * dt;
-            this.stepEnemyAnim(e,dt);
+
+            e.knockX *= 0.85;
+            e.knockY *= 0.85;
+
+            // swarn separation
+            const sepLimit = Math.min(len, i+ 12);
+            for ( let j = i + 1; j < sepLimit; j++) {
+                const other = enemies[j];
+                if (other.dying) continue;
+                const sx = e.x - other.x;
+                const sy = e.y - other.y;
+                const minR = e.radius + other.radius;
+                const sdSq = sx * sx + sy * sy;
+
+                if (sdSq <= 0.01) { 
+                    e.x += 0.5;
+                    other.x -= 0.5;
+                } else if (sdSq < minR * minR){
+                    const sd = Math.sqrt(sdSq);
+                    const push = ((minR - sd) * Math.min(0.45, 14 * dt)) / sd;
+                    e.x += sx * push;
+                    e.y += sy * push;
+                    other.x -= sx * push;
+                    other.y  -= sy * push;
+                }
+            }
+
+            // collision agnist obstcles
+            for (let o = 0; o < obsCount; o++) {
+                const obs = frameObstacles[o];
+                const odx = e.x - obs.x;
+                const ody = e.y - obs.y;
+                const minDist = obs.r + e.radius;
+                const distSq = odx * odx + ody * ody;
+                if(distSq < minDist * minDist) {
+                    if (distSq < 0.001) {
+                        e.x = obs.x + minDist;
+                    } else {
+                        const dObs = Math.sqrt(distSq);
+                        const push = (minDist - dObs) / dObs;
+                        e.x += odx * push;
+                        e.y += ody * push;
+                    }
+                }
+            }
+
+            //no despawn - trailing
+
+            if (e.kind !== 'megaboss' && dist > 680) {
+                const flankAngle = Math.atan2(py - e.y, px - e.x) + (Math.random() - 0.5) * 0.9;
+                e.x = px + Math.cos(flankAngle) * 390;
+                e.y = py + Math.sin(flankAngle) * 320;
+            }
+
+            this.stepEnemyAnim(e, dt);
+            enemies[writeIdx++] = e;
         }
+        enemies.length = writeIdx;
     }
 
 
